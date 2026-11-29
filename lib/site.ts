@@ -15,7 +15,7 @@ export type GameCard = {
   fg: string;
   added: string; // ISO date, drives the "New" badge
   multiplayer: boolean;
-  ready: boolean;
+  ready: boolean; // false hides the card and makes the game's address return "not found"
 };
 
 export const GAMES: GameCard[] = [
@@ -39,7 +39,7 @@ export const GAMES: GameCard[] = [
     fg: '#14321f',
     added: '2026-11-29',
     multiplayer: false,
-    ready: true,
+    ready: false,
   },
   {
     slug: 'word-of-the-day',
@@ -50,7 +50,7 @@ export const GAMES: GameCard[] = [
     fg: '#fff8ee',
     added: '2026-11-29',
     multiplayer: false,
-    ready: true,
+    ready: false,
   },
   {
     slug: 'name-place-animal-thing',

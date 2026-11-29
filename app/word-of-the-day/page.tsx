@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { game } from '@/lib/site';
 import WordOfTheDay from './WordOfTheDay';
 
@@ -10,6 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
+  if (!g.ready) notFound(); // switched off in lib/site.ts
   return (
     <main>
       <WordOfTheDay />
