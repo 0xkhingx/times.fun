@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { SURFACES, T, flick, offTable, roundWinner, spec } from './logic';
+import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, roundWinner, slow, spec } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -43,4 +43,28 @@ test('desk surfaces run from slippery to rough, with the wooden desk as the base
   expect(smooth.grip).toBeLessThan(wood.grip);
   expect(rough.grip).toBeGreaterThan(wood.grip);
   expect(cement.grip).toBeGreaterThan(rough.grip);
+});
+
+test('sliding friction: a pen stops dead, spin included, and never reverses', () => {
+  expect(slow(5, 2)).toBe(3);
+  expect(slow(-5, 2)).toBe(-3);
+  expect(slow(1.5, 2)).toBe(0);
+  const fr = friction(spec({ type: 'hexy', cap: false }), 1);
+  let v = MAX_SPEED, dist = 0, frames = 0;
+  while (v > 0) { dist += v; v = slow(v, fr.decel); frames++; }
+  expect(frames).toBeLessThan(60); // under a second, no endless creeping
+  expect(dist).toBeGreaterThan(300); // a full flick still crosses most of the desk
+  expect(friction(spec({ type: 'hexy', cap: false }), 1.75).decel).toBeGreaterThan(fr.decel);
+});
+
+test('powerFor gives the flick that slides a pen the asked distance', () => {
+  const sp = spec({ type: 'tank', cap: true }), fr = friction(sp, 1);
+  let v = powerFor(200, fr.decel, sp.speedK) * MAX_SPEED * sp.speedK, dist = 0;
+  while (v > 0) { dist += v; v = slow(v, fr.decel); }
+  expect(dist).toBeGreaterThan(190);
+  expect(dist).toBeLessThan(215);
+});
+
+test('the cover moves the balance point toward the tip', () => {
+  expect(spec({ type: 'hexy', cap: true }).com).toBeGreaterThan(spec({ type: 'hexy', cap: false }).com);
 });

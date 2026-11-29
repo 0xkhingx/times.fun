@@ -24,7 +24,7 @@ export type PenType = {
   rest: number; // bounce
   style: PenStyle;
 };
-export type PenSpec = PenType & { speedK: number };
+export type PenSpec = PenType & { speedK: number; com: number };
 export type Choice = { type: PenTypeId; cap: boolean };
 export type Mode = 'cpu' | '2p';
 
@@ -59,10 +59,29 @@ export function spec(c: Choice): PenSpec {
   const density = t.density * (c.cap ? CAP_MASS : 1);
   const grip = t.grip + (c.cap ? CAP_GRIP : 0);
   // heavy pens shoot slower
-  return { ...t, density, grip, speedK: Math.sqrt(BASE_D / density) };
+  // the cover makes the tip end heavy, so the pen balances (and tips off the desk) nearer that end
+  const com = t.L * (c.cap ? 0.07 : 0.02);
+  return { ...t, density, grip, speedK: Math.sqrt(BASE_D / density), com };
 }
 
-/** A pen has fallen once its centre leaves the desk. */
+export const SLIDE = 12; // turns a pen's grip into sliding deceleration, px per frame²
+
+/**
+ * Sliding friction. A pen on a desk loses the same speed every frame until it stops dead,
+ * unlike air drag, which makes it glide and then creep. Spin slows the way a rod turning flat on a table does.
+ */
+export function friction(sp: PenSpec, surfaceGrip: number) {
+  const decel = sp.grip * SLIDE * surfaceGrip;
+  return { decel, spinDecel: (3 * decel) / sp.L };
+}
+
+/** Take `by` off a speed (either direction) without overshooting zero. */
+export const slow = (v: number, by: number) => (Math.abs(v) <= by ? 0 : v - Math.sign(v) * by);
+
+/** How hard (0..1+) to flick so the pen slides `dist` before friction stops it: v² = 2·a·d. */
+export const powerFor = (dist: number, decel: number, speedK: number) => Math.sqrt(2 * decel * dist) / (MAX_SPEED * speedK);
+
+/** A pen has fallen once its balance point leaves the desk. */
 export const offTable = (p: { x: number; y: number }) =>
   p.x < T.x || p.x > T.x + T.w || p.y < T.y || p.y > T.y + T.h;
 

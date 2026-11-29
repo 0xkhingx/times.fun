@@ -2,13 +2,13 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { drawPen, rr } from './draw';
-import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, WIN, clamp, flick, offTable, roundWinner, spec } from './logic';
+import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, WIN, clamp, flick, friction, offTable, powerFor, roundWinner, slow, spec } from './logic';
 import type { Choice, Mode, Overlay, PenSpec, PenTypeId, SurfaceId, Ui } from './logic';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 
 type Vec = { x: number; y: number };
-type Pen = { i: number; body: Matter.Body; sp: PenSpec; cap: boolean; fallen: boolean; fall: number; from: Vec; fp: Vec; fa: number; fv: Vec; fav: number };
+type Pen = { i: number; body: Matter.Body; sp: PenSpec; fr: { decel: number; spinDecel: number }; cap: boolean; fallen: boolean; fall: number; from: Vec; fp: Vec; fa: number; fv: Vec; fav: number };
 type Phase = 'intro' | 'desk' | 'pick' | 'aim' | 'ai' | 'moving' | 'roundover' | 'matchover';
 
 export type Game = ReturnType<typeof createGame>;
@@ -96,8 +96,10 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
 
   function makePen(i: number, x: number, y: number, angle: number): Pen {
     const sp = spec(choices[i]);
-    const body = Bodies.rectangle(x, y, sp.L, sp.w + 4, { angle, frictionAir: sp.grip * SURFACES[surface].grip, friction: 0.02, frictionStatic: 0, restitution: sp.rest, density: sp.density, chamfer: { radius: Math.min(6, (sp.w + 4) / 2 - 1) } });
-    return { i, body, sp, cap: choices[i].cap, fallen: false, fall: 0, from: { x: 0, y: 0 }, fp: { x: 0, y: 0 }, fa: 0, fv: { x: 0, y: 0 }, fav: 0 };
+    const body = Bodies.rectangle(x, y, sp.L, sp.w + 4, { angle, frictionAir: 0, friction: 0.25, frictionStatic: 0, restitution: sp.rest, density: sp.density, chamfer: { radius: Math.min(6, (sp.w + 4) / 2 - 1) } });
+    // body.position is now the balance point, not the middle of the pen
+    Body.setCentre(body, { x: Math.cos(angle) * sp.com, y: Math.sin(angle) * sp.com }, true);
+    return { i, body, sp, fr: friction(sp, SURFACES[surface].grip), cap: choices[i].cap, fallen: false, fall: 0, from: { x: 0, y: 0 }, fp: { x: 0, y: 0 }, fa: 0, fv: { x: 0, y: 0 }, fav: 0 };
   }
   function newRound() {
     Composite.clear(engine.world, false);
@@ -116,11 +118,13 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     maybeAI();
   }
 
-  const grabPoint = (b: Matter.Body, s: number) => ({ x: b.position.x + Math.cos(b.angle) * s, y: b.position.y + Math.sin(b.angle) * s });
+  /** A point on the pen, `s` along it from its middle. The body's position is the balance point, `com` further toward the tip. */
+  const along = (pos: Vec, angle: number, d: number) => ({ x: pos.x + Math.cos(angle) * d, y: pos.y + Math.sin(angle) * d });
+  const grabPoint = (p: Pen, s: number) => along(p.body.position, p.body.angle, s - p.sp.com);
 
   function shoot(i: number, s: number, dx: number, dy: number, power: number) {
     const p = pens[i];
-    const f = flick(p.body.angle, s, dx, dy, power, p.sp);
+    const f = flick(p.body.angle, s - p.sp.com, dx, dy, power, p.sp);
     Body.setVelocity(p.body, { x: f.vx, y: f.vy });
     Body.setAngularVelocity(p.body, f.spin);
     shooter = i;
@@ -138,8 +142,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   function onDown(e: PointerEvent) {
     if (phase !== 'aim' || isCpu(turn)) return;
     const p = toWorld(e), pen = pens[turn], b = pen.body, L = pen.sp.L;
-    const s = clamp((p.x - b.position.x) * Math.cos(b.angle) + (p.y - b.position.y) * Math.sin(b.angle), -L / 2, L / 2);
-    const g = grabPoint(b, s);
+    const s = clamp((p.x - b.position.x) * Math.cos(b.angle) + (p.y - b.position.y) * Math.sin(b.angle) + pen.sp.com, -L / 2, L / 2);
+    const g = grabPoint(pen, s);
     if (Math.hypot(p.x - g.x, p.y - g.y) > 36) {
       setStatus(mode === 'cpu' ? 'Touch your own biro first, the blue one.' : `Touch ${name(turn)}’s biro first.`);
       return;
@@ -152,7 +156,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   }
   function onUp() {
     if (!drag) return;
-    const g = grabPoint(pens[turn].body, drag.s);
+    const g = grabPoint(pens[turn], drag.s);
     const vx = g.x - drag.cur.x, vy = g.y - drag.cur.y, len = Math.hypot(vx, vy), s = drag.s;
     drag = null;
     if (len < 14) return ui();
@@ -183,8 +187,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     const d = Math.hypot(dx, dy) || 1;
     dx /= d;
     dy /= d;
-    const want = ((0.5 + d / 750) / pens[1].sp.speedK) * 0.95 * SURFACES[surface].grip;
-    aiAim = { s: rnd(-0.25, 0.25) * pens[1].sp.L, dx, dy, power: clamp(want + rnd(-0.05, 0.12), 0.45, 1), t: 0 };
+    const want = powerFor(d + 120, pens[1].fr.decel, pens[1].sp.speedK);
+    aiAim = { s: rnd(-0.25, 0.25) * pens[1].sp.L, dx, dy, power: clamp(want + rnd(-0.08, 0.12), 0.3, 1), t: 0 };
   }
 
   function checkFalls() {
@@ -348,14 +352,16 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       if (p.fallen) continue;
       const b = p.body;
       const glow = (phase === 'aim' || phase === 'ai') && turn === p.i ? (reduceMotion ? 0.5 : 0.35 + 0.25 * Math.sin(pulse)) : 0;
-      drawPen(ctx, b.position.x, b.position.y, b.angle, ink(p.i), 1, 1, glow, p.sp, p.cap);
+      const m = along(b.position, b.angle, -p.sp.com);
+      drawPen(ctx, m.x, m.y, b.angle, ink(p.i), 1, 1, glow, p.sp, p.cap);
     }
     for (const p of pens) {
       if (!p.fallen) continue;
       // seen from above, dropping means getting smaller: it falls, bounces once, then lies on the floor
       const t = p.fall;
       const sc = t < 0.8 ? 1 - 0.3 * (t / 0.8) ** 2 : 0.7 + 0.04 * Math.sin(((t - 0.8) / 0.2) * Math.PI);
-      drawPen(ctx, p.fp.x, p.fp.y, p.fa, ink(p.i), 1, sc, 0, p.sp, p.cap);
+      const m = along(p.fp, p.fa, -p.sp.com * sc);
+      drawPen(ctx, m.x, m.y, p.fa, ink(p.i), 1, sc, 0, p.sp, p.cap);
     }
     ctx.fillStyle = '#ffd34d';
     for (const s of sparks) {
@@ -368,12 +374,12 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
 
     let aim: { g: Vec; dx: number; dy: number; pull: number; c: string } | null = null;
     if (drag && phase === 'aim') {
-      const g2 = grabPoint(pens[turn].body, drag.s);
+      const g2 = grabPoint(pens[turn], drag.s);
       const vx = g2.x - drag.cur.x, vy = g2.y - drag.cur.y, len = Math.hypot(vx, vy);
       if (len > 4) aim = { g: g2, dx: vx / len, dy: vy / len, pull: Math.min(len, MAX_PULL), c: ink(turn) };
     } else if (aiAim && phase === 'ai') {
       const e = 1 - Math.pow(1 - Math.min(aiAim.t, 1), 3);
-      aim = { g: grabPoint(pens[1].body, aiAim.s), dx: aiAim.dx, dy: aiAim.dy, pull: aiAim.power * MAX_PULL * e, c: ink(1) };
+      aim = { g: grabPoint(pens[1], aiAim.s), dx: aiAim.dx, dy: aiAim.dy, pull: aiAim.power * MAX_PULL * e, c: ink(1) };
     }
     if (aim) {
       const { g: gp, dx, dy, pull, c } = aim;
@@ -406,6 +412,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   }
 
   let last = performance.now(), acc = 0, raf = 0;
+  const FRAMES = 0.25; // one step is a quarter of a 60 Hz frame; pen speeds are in px per frame
   const STEP = 1000 / 240; // 4 substeps per 60 Hz frame, so thin pens don't tunnel
   function frame(now: number) {
     const dt = Math.min(now - last, 50);
@@ -413,6 +420,16 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     acc += dt;
     while (acc >= STEP) {
       Engine.update(engine, STEP);
+      // sliding friction: every pen loses a fixed amount of speed and spin per step, then stops dead
+      for (const p of pens) {
+        if (p.fallen) continue;
+        const v = Body.getVelocity(p.body), sp0 = Math.hypot(v.x, v.y), w = Body.getAngularVelocity(p.body);
+        if (sp0 > 0) {
+          const k = slow(sp0, p.fr.decel * FRAMES) / sp0;
+          Body.setVelocity(p.body, { x: v.x * k, y: v.y * k });
+        }
+        if (w !== 0) Body.setAngularVelocity(p.body, slow(w, p.fr.spinDecel * FRAMES));
+      }
       checkFalls();
       acc -= STEP;
     }
