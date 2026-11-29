@@ -1,7 +1,7 @@
 import { ogImage, ogSize } from '@/lib/og';
 import { game } from '@/lib/site';
 
-const g = game('where-e-dey');
+const g = game('find-the-number');
 export const size = ogSize;
 export const contentType = 'image/png';
 export const alt = g.title;

@@ -2,14 +2,14 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { drawPen, rr } from './draw';
-import { H, HOW_TO, MAX_PULL, T, TYPES, W, WIN, clamp, flick, offTable, roundWinner, spec } from './logic';
-import type { Choice, Mode, Overlay, PenSpec, PenTypeId, Ui } from './logic';
+import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, WIN, clamp, flick, offTable, roundWinner, spec } from './logic';
+import type { Choice, Mode, Overlay, PenSpec, PenTypeId, SurfaceId, Ui } from './logic';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 
 type Vec = { x: number; y: number };
-type Pen = { i: number; body: Matter.Body; sp: PenSpec; cap: boolean; fallen: boolean; fall: number; fp: Vec; fa: number; fv: Vec; fav: number };
-type Phase = 'intro' | 'pick' | 'aim' | 'ai' | 'moving' | 'roundover' | 'matchover';
+type Pen = { i: number; body: Matter.Body; sp: PenSpec; cap: boolean; fallen: boolean; fall: number; from: Vec; fp: Vec; fa: number; fv: Vec; fav: number };
+type Phase = 'intro' | 'desk' | 'pick' | 'aim' | 'ai' | 'moving' | 'roundover' | 'matchover';
 
 export type Game = ReturnType<typeof createGame>;
 
@@ -51,7 +51,11 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   };
   const later = (fn: () => void, ms: number) => setTimeout(() => !dead && fn(), ms);
 
-  const grain = Array.from({ length: 34 }, () => ({ y: T.y + rnd(6, T.h - 6), amp: rnd(1, 5), f: rnd(0.008, 0.025), ph: rnd(0, 6), w: rnd(0.6, 1.6), a: rnd(0.08, 0.2) }));
+  const grain = Array.from({ length: 22 }, () => ({ y: T.y + rnd(6, T.h - 6), amp: rnd(1, 5), f: rnd(0.008, 0.025), ph: rnd(0, 6), w: rnd(0.6, 1.6), a: rnd(0.08, 0.2) }));
+
+  // marks for the rough desk and the cement floor, placed once
+  const scratches = Array.from({ length: 26 }, () => ({ x: T.x + rnd(10, T.w - 10), y: T.y + rnd(10, T.h - 10), a: rnd(0, 3.14), l: rnd(8, 34) }));
+  const specks = Array.from({ length: 220 }, () => ({ x: T.x + rnd(3, T.w - 3), y: T.y + rnd(3, T.h - 3), r: rnd(0.5, 1.6), dark: Math.random() < 0.6 }));
 
   const engine = Engine.create();
   engine.gravity.x = 0;
@@ -67,9 +71,10 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   let sparks: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
   let choices: [Choice, Choice] = [{ type: 'hexy', cap: true }, { type: 'hexy', cap: true }];
   let picking = 0;
+  let surface: SurfaceId = 'wood';
   let status = '';
-  let overlay: Overlay = { kind: 'card', title: 'Oya, biro fight!', text: HOW_TO, button: 'Start' };
-  let cardAction: 'pick' | 'picked' | 'round' = 'pick';
+  let overlay: Overlay = { kind: 'card', title: 'Ready to fight?', text: HOW_TO, button: 'Start' };
+  let cardAction: 'pick' | 'desk' | 'picked' | 'round' = 'pick';
 
   const isCpu = (i: number) => mode === 'cpu' && i === 1;
   const name = (i: number) => (mode === 'cpu' ? (i === 0 ? 'You' : 'Computer') : i === 0 ? 'Blue' : 'Red');
@@ -84,22 +89,23 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   }
   function ui() {
     if (phase === 'aim') status = mode === 'cpu' ? 'Your turn. Drag back from your biro, then let go.' : `${name(turn)}’s turn. Drag back from your biro, then let go.`;
-    else if (phase === 'ai') status = 'Computer dey aim…';
+    else if (phase === 'ai') status = 'Computer is aiming…';
     else status = '';
     emit();
   }
 
   function makePen(i: number, x: number, y: number, angle: number): Pen {
     const sp = spec(choices[i]);
-    const body = Bodies.rectangle(x, y, sp.L, sp.w + 4, { angle, frictionAir: sp.grip, friction: 0.02, frictionStatic: 0, restitution: sp.rest, density: sp.density, chamfer: { radius: Math.min(6, (sp.w + 4) / 2 - 1) } });
-    return { i, body, sp, cap: choices[i].cap, fallen: false, fall: 0, fp: { x: 0, y: 0 }, fa: 0, fv: { x: 0, y: 0 }, fav: 0 };
+    const body = Bodies.rectangle(x, y, sp.L, sp.w + 4, { angle, frictionAir: sp.grip * SURFACES[surface].grip, friction: 0.02, frictionStatic: 0, restitution: sp.rest, density: sp.density, chamfer: { radius: Math.min(6, (sp.w + 4) / 2 - 1) } });
+    return { i, body, sp, cap: choices[i].cap, fallen: false, fall: 0, from: { x: 0, y: 0 }, fp: { x: 0, y: 0 }, fa: 0, fv: { x: 0, y: 0 }, fav: 0 };
   }
   function newRound() {
     Composite.clear(engine.world, false);
     sparks = [];
     pens = [
-      makePen(0, 200 + rnd(-50, 50), T.y + T.h * 0.78 + rnd(-15, 15), rnd(-0.5, 0.5)),
-      makePen(1, 200 + rnd(-50, 50), T.y + T.h * 0.22 + rnd(-15, 15), Math.PI + rnd(-0.5, 0.5)),
+      // pens stand across the desk, side-on to each other: blue on the left, red on the right
+      makePen(0, T.x + T.w * 0.22 + rnd(-15, 15), H / 2 + rnd(-50, 50), -Math.PI / 2 + rnd(-0.5, 0.5)),
+      makePen(1, T.x + T.w * 0.78 + rnd(-15, 15), H / 2 + rnd(-50, 50), Math.PI / 2 + rnd(-0.5, 0.5)),
     ];
     Composite.add(engine.world, pens.map((p) => p.body));
     turn = starter;
@@ -177,7 +183,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     const d = Math.hypot(dx, dy) || 1;
     dx /= d;
     dy /= d;
-    const want = ((0.5 + d / 750) / pens[1].sp.speedK) * 0.95;
+    const want = ((0.5 + d / 750) / pens[1].sp.speedK) * 0.95 * SURFACES[surface].grip;
     aiAim = { s: rnd(-0.25, 0.25) * pens[1].sp.L, dx, dy, power: clamp(want + rnd(-0.05, 0.12), 0.45, 1), t: 0 };
   }
 
@@ -185,9 +191,14 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     for (const p of pens) {
       if (p.fallen || !offTable(p.body.position)) continue;
       p.fallen = true;
-      p.fp = { ...p.body.position };
+      p.from = { ...p.body.position };
+      p.fp = { ...p.from };
       p.fa = p.body.angle;
-      p.fv = { ...Body.getVelocity(p.body) };
+      // it keeps going the way it was moving (or straight out, if it only just tipped over) and lands clear of the desk
+      let { x: vx, y: vy } = Body.getVelocity(p.body);
+      if (Math.hypot(vx, vy) < 0.5) { vx = p.from.x - (T.x + T.w / 2); vy = p.from.y - (T.y + T.h / 2); }
+      const reach = (p.sp.L * 0.5 + 24) / (Math.hypot(vx, vy) || 1);
+      p.fv = { x: vx * reach, y: vy * reach }; // from the desk edge to where it lands
       p.fav = p.body.angularVelocity;
       Composite.remove(engine.world, p.body);
       vib(40);
@@ -218,11 +229,11 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     }
     let title: string, text: string;
     if (fell.length === 2) {
-      title = 'Two biros don fall!';
+      title = 'Both biros fell!';
       text = `${name(shooter)} knocked both biros off, so the round goes to ${name(winner) === 'You' ? 'you' : name(winner)}.`;
     } else if (mode === 'cpu') {
-      title = winner === 0 ? 'Gbam! E don fall.' : 'Ah! Your biro don fall.';
-      text = winner === 0 ? 'The computer’s biro is on the floor. Round to you.' : 'The computer takes this round. Shake body.';
+      title = winner === 0 ? 'Knocked off!' : 'Your biro fell.';
+      text = winner === 0 ? 'The computer’s biro is on the floor. Round to you.' : 'The computer takes this round.';
     } else {
       title = `${name(winner)} wins the round!`;
       text = `${name(fell[0])}’s biro is on the floor.`;
@@ -233,7 +244,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     const over = scores[winner] >= WIN;
     if (over) {
       phase = 'matchover';
-      title = mode === 'cpu' ? (winner === 0 ? 'Champion of the class!' : 'Computer don win.') : `${name(winner)} is the champion!`;
+      title = mode === 'cpu' ? (winner === 0 ? 'Champion of the class!' : 'The computer wins.') : `${name(winner)} is the champion!`;
       text = `Final score ${scores[0]}–${scores[1]}.`;
     }
     ui();
@@ -242,6 +253,13 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       cardAction = over ? 'pick' : 'round';
       emit();
     }, 450);
+  }
+
+  function showDesk() {
+    phase = 'desk';
+    overlay = { kind: 'desk', title: 'Pick the desk', button: 'Next', surface };
+    cardAction = 'desk';
+    ui();
   }
 
   function startPick() {
@@ -283,8 +301,9 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     ctx.shadowBlur = 26 * scale;
     ctx.shadowOffsetY = 12 * scale;
     const g = ctx.createLinearGradient(T.x, T.y, T.x + T.w, T.y + T.h);
-    g.addColorStop(0, '#c58d55');
-    g.addColorStop(1, '#a56e3c');
+    const sf = SURFACES[surface];
+    g.addColorStop(0, sf.from);
+    g.addColorStop(1, sf.to);
     ctx.fillStyle = g;
     rr(ctx, T.x, T.y, T.w, T.h, 10);
     ctx.fill();
@@ -292,8 +311,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     ctx.save();
     rr(ctx, T.x, T.y, T.w, T.h, 10);
     ctx.clip();
-    for (const l of grain) {
-      ctx.strokeStyle = `rgba(80,42,14,${l.a})`;
+    for (const l of sf.grain ? grain : []) {
+      ctx.strokeStyle = `rgba(80,42,14,${Math.min(0.5, l.a * sf.grain)})`;
       ctx.lineWidth = l.w;
       ctx.beginPath();
       for (let x = T.x; x <= T.x + T.w; x += 8) {
@@ -303,13 +322,23 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       }
       ctx.stroke();
     }
+    if (surface === 'rough') {
+      ctx.strokeStyle = 'rgba(40,18,4,.4)';
+      ctx.lineWidth = 1.2;
+      for (const k of scratches) { ctx.beginPath(); ctx.moveTo(k.x, k.y); ctx.lineTo(k.x + Math.cos(k.a) * k.l, k.y + Math.sin(k.a) * k.l); ctx.stroke(); }
+    } else if (surface === 'cement') {
+      for (const k of specks) { ctx.fillStyle = k.dark ? 'rgba(40,40,40,.28)' : 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(k.x, k.y, k.r, 0, 6.28); ctx.fill(); }
+    } else if (surface === 'smooth') {
+      ctx.fillStyle = 'rgba(255,255,255,.28)'; // a strip of shine
+      ctx.beginPath(); ctx.moveTo(T.x + 40, T.y); ctx.lineTo(T.x + 110, T.y); ctx.lineTo(T.x + 20, T.y + T.h); ctx.lineTo(T.x - 50, T.y + T.h); ctx.fill();
+    }
     // carved desk scribbles
     ctx.fillStyle = 'rgba(60,30,8,.22)';
     ctx.font = `22px ${css['font-chalk']}, cursive`;
     ctx.save(); ctx.translate(T.x + 40, T.y + T.h - 40); ctx.rotate(-0.08); ctx.fillText('JSS 2B', 0, 0); ctx.restore();
     ctx.save(); ctx.translate(T.x + T.w - 150, T.y + 48); ctx.rotate(0.06); ctx.fillText('Tunde was here', 0, 0); ctx.restore();
     ctx.restore();
-    ctx.strokeStyle = 'rgba(60,30,8,.55)';
+    ctx.strokeStyle = sf.edge;
     ctx.lineWidth = 4;
     rr(ctx, T.x + 2, T.y + 2, T.w - 4, T.h - 4, 9);
     ctx.stroke();
@@ -322,8 +351,11 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       drawPen(ctx, b.position.x, b.position.y, b.angle, ink(p.i), 1, 1, glow, p.sp, p.cap);
     }
     for (const p of pens) {
-      if (!p.fallen || p.fall >= 1) continue;
-      drawPen(ctx, p.fp.x, p.fp.y, p.fa, ink(p.i), 1 - p.fall, 1 - 0.4 * p.fall, 0, p.sp, p.cap);
+      if (!p.fallen) continue;
+      // seen from above, dropping means getting smaller: it falls, bounces once, then lies on the floor
+      const t = p.fall;
+      const sc = t < 0.8 ? 1 - 0.3 * (t / 0.8) ** 2 : 0.7 + 0.04 * Math.sin(((t - 0.8) / 0.2) * Math.PI);
+      drawPen(ctx, p.fp.x, p.fp.y, p.fa, ink(p.i), 1, sc, 0, p.sp, p.cap);
     }
     ctx.fillStyle = '#ffd34d';
     for (const s of sparks) {
@@ -386,11 +418,11 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     }
     for (const p of pens) {
       if (p.fallen && p.fall < 1) {
-        p.fall = Math.min(1, p.fall + dt / 550);
-        const k = (dt / 16.67) * 0.6;
-        p.fp.x += p.fv.x * k;
-        p.fp.y += p.fv.y * k;
-        p.fa += p.fav * k * 2;
+        p.fall = Math.min(1, p.fall + dt / 650);
+        const e = 1 - (1 - p.fall) ** 2; // shoots off the edge, then slows as it lands
+        p.fp.x = p.from.x + p.fv.x * e;
+        p.fp.y = p.from.y + p.fv.y * e;
+        p.fa += p.fav * (dt / 16.67) * 1.2 * (1 - p.fall);
       }
     }
     for (const s of sparks) { s.x += s.vx; s.y += s.vy; s.vx *= 0.9; s.vy *= 0.9; s.life -= dt / 380; }
@@ -416,7 +448,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   // two pens on the desk behind the intro card
   resize();
   choices = [{ type: 'hexy', cap: true }, { type: 'tank', cap: false }];
-  pens = [makePen(0, 200, T.y + T.h * 0.78, -0.2), makePen(1, 210, T.y + T.h * 0.22, Math.PI + 0.25)];
+  pens = [makePen(0, T.x + T.w * 0.22, H / 2, -Math.PI / 2 - 0.2), makePen(1, T.x + T.w * 0.78, H / 2 + 10, Math.PI / 2 + 0.25)];
   Composite.add(engine.world, pens.map((p) => p.body));
   choices = [{ type: 'hexy', cap: true }, { type: 'hexy', cap: true }];
   ui();
@@ -428,8 +460,9 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       if (cardAction === 'pick') {
         scores = [0, 0];
         starter = 0;
-        return startPick();
+        return showDesk();
       }
+      if (cardAction === 'desk') return startPick();
       if (cardAction === 'picked' && mode === '2p' && picking === 0) {
         picking = 1;
         return showPick();
@@ -446,7 +479,13 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       scores = [0, 0];
       starter = 0;
       if (phase === 'intro') return ui();
-      startPick();
+      showDesk();
+    },
+    /** The desk shows through behind the card, so the choice previews live. */
+    setSurface(id: SurfaceId) {
+      if (phase !== 'desk') return;
+      surface = id;
+      showDesk();
     },
     setChoice(c: Partial<Choice>) {
       if (phase !== 'pick') return;

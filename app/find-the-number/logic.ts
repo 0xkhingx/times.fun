@@ -1,4 +1,4 @@
-// Where E Dey?: find the called number on the page, earn one letter guess, fill in the word.
+// Find the Number: find the called number on the page, earn one letter guess, fill in the word.
 
 export const COUNT = 100;
 export const PENALTY_MS = 3000; // added to the clock for tapping the wrong number

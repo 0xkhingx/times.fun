@@ -16,7 +16,7 @@ export function GameBar({ title, howTo, status }: { title: string; howTo: string
         <h2>How to play</h2>
         <p>{howTo}</p>
         <form method="dialog">
-          <button>Oya, I get am</button>
+          <button>Got it</button>
         </form>
       </dialog>
     </div>

@@ -29,9 +29,9 @@ export const GAMES: GameCard[] = [
     ready: true,
   },
   {
-    slug: 'where-e-dey',
+    slug: 'find-the-number',
     photo: { by: 'qisur', license: 'CC BY 2.0', href: 'https://www.flickr.com/photos/37657853@N07/4351188236' },
-    title: 'Where E Dey?',
+    title: 'Find the Number',
     hook: 'Find the number, earn a letter, finish the word.',
     bg: '#eef3e6',
     fg: '#14321f',
@@ -43,7 +43,7 @@ export const GAMES: GameCard[] = [
     slug: 'word-of-the-day',
     photo: { by: 'Segun Famisa', license: 'CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Jollof_rice_with_vegetable.jpg' },
     title: 'Word of the Day',
-    hook: 'One Naija word a day. Guess it from its meaning.',
+    hook: 'One Nigerian word a day. Guess it from its meaning.',
     bg: '#c8102e',
     fg: '#fff8ee',
     added: '2026-11-29',
@@ -75,6 +75,3 @@ export const GAMES: GameCard[] = [
 ];
 
 export const game = (slug: string) => GAMES.find((g) => g.slug === slug)!;
-
-export const isNew = (added: string, now = Date.now()) =>
-  now - Date.parse(added) < 30 * 24 * 60 * 60 * 1000;

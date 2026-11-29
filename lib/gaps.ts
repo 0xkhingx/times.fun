@@ -1,4 +1,4 @@
-// Fill-in-the-gaps word logic shared by Where E Dey? and Word of the Day.
+// Fill-in-the-gaps word logic shared by Find the Number and Word of the Day.
 // Words are plain A–Z, one word, upper or lower case.
 
 export const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');

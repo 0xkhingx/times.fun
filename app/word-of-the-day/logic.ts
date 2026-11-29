@@ -65,5 +65,5 @@ export const msToNextWord = (now = Date.now()) => DAY - ((now + LAGOS_OFFSET) % 
 
 /** What gets shared: the result without the word, so friends are not spoiled. */
 export function shareText(day: number, won: boolean, missed: number) {
-  return won ? `Word of the Day #${day}: I got it with ${missed} ${missed === 1 ? 'miss' : 'misses'}.` : `Word of the Day #${day}: e pass me today.`;
+  return won ? `Word of the Day #${day}: I got it with ${missed} ${missed === 1 ? 'miss' : 'misses'}.` : `Word of the Day #${day}: I missed it today.`;
 }

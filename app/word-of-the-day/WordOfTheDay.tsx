@@ -50,9 +50,9 @@ export default function WordOfTheDay() {
   }
 
   const status = won
-    ? 'You sabi! That’s today’s word.'
+    ? 'Correct! That’s today’s word.'
     : lost
-      ? 'E pass you today. Try again tomorrow.'
+      ? 'Out of misses. Try again tomorrow.'
       : `${MAX_MISSES - missed} ${MAX_MISSES - missed === 1 ? 'miss' : 'misses'} left`;
 
   return (

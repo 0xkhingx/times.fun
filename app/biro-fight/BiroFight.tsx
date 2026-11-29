@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ShareButton } from '@/components/ShareButton';
 import { drawPen } from './draw';
 import type { Game } from './engine';
-import { HOW_TO, INITIAL_UI, TYPES, spec, statBars } from './logic';
-import type { Choice, PenTypeId, Ui } from './logic';
+import { HOW_TO, INITIAL_UI, SURFACES, TYPES, spec, statBars } from './logic';
+import type { Choice, PenTypeId, SurfaceId, Ui } from './logic';
 import s from './biro.module.css';
 
 const inkVar = (i: number) => (i === 0 ? '--blue' : '--red');
@@ -57,6 +57,22 @@ function Picker({ picking, choice, set }: { picking: number; choice: Choice; set
           </div>
         ))}
       </div>
+    </>
+  );
+}
+
+function DeskPicker({ surface, set }: { surface: SurfaceId; set: (id: SurfaceId) => void }) {
+  return (
+    <>
+      <div className={s.desks}>
+        {(Object.keys(SURFACES) as SurfaceId[]).map((k) => (
+          <button key={k} type="button" className={s.opt} aria-pressed={surface === k} onClick={() => set(k)}>
+            <i style={{ background: `linear-gradient(135deg, ${SURFACES[k].from}, ${SURFACES[k].to})` }} />
+            <span>{SURFACES[k].label}</span>
+          </button>
+        ))}
+      </div>
+      <p className={s.desc}>{SURFACES[surface].desc}</p>
     </>
   );
 }
@@ -124,7 +140,9 @@ export default function BiroFight({ fontClass }: { fontClass: string }) {
           <div className={s.overlay}>
             <div className={s.card}>
               <h2>{ov.title}</h2>
-              {ov.kind === 'card' ? <p>{ov.text}</p> : <Picker picking={ov.picking} choice={ov.choice} set={(c) => game.current?.setChoice(c)} />}
+              {ov.kind === 'card' && <p>{ov.text}</p>}
+              {ov.kind === 'desk' && <DeskPicker surface={ov.surface} set={(id) => game.current?.setSurface(id)} />}
+              {ov.kind === 'pick' && <Picker picking={ov.picking} choice={ov.choice} set={(c) => game.current?.setChoice(c)} />}
               <button ref={goRef} type="button" className={s.go} disabled={!ready} onClick={() => game.current?.press()}>
                 {ov.button}
               </button>
@@ -147,7 +165,7 @@ export default function BiroFight({ fontClass }: { fontClass: string }) {
         <h2>How to play</h2>
         <p>{HOW_TO} First to 3 rounds wins.</p>
         <form method="dialog">
-          <button className={s.go}>Oya, I get am</button>
+          <button className={s.go}>Got it</button>
         </form>
       </dialog>
     </div>

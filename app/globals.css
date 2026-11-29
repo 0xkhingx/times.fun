@@ -125,30 +125,10 @@ body:has(.home) .site-header {
   text-align: center;
 }
 .home h1 {
-  margin: 0;
+  margin: 0 0 26px;
   font-size: clamp(2.6rem, 12vw, 4rem);
   line-height: 1;
   letter-spacing: -0.05em;
-}
-.tagline {
-  margin: 6px 0 24px;
-  color: var(--muted);
-}
-.water {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 10px;
-  font: inherit;
-  font-size: 0.78rem;
-  color: var(--muted);
-  background: none;
-  border: 0;
-  cursor: pointer;
 }
 .grid {
   list-style: none;
@@ -223,9 +203,6 @@ a.card:active {
   margin-top: 36px;
   color: var(--muted);
   font-size: 0.9rem;
-}
-.home footer p {
-  margin: 0;
 }
 .home footer a {
   display: inline-flex;

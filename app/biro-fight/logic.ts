@@ -1,8 +1,9 @@
 // Pure rules and tuning for Biro Fight. No DOM, no physics engine.
 
-export const W = 400;
-export const H = 640;
-export const T = { x: 24, y: 30, w: 352, h: 580 }; // the desk
+// The desk lies on its side: you start on the left, the other biro on the right.
+export const W = 680;
+export const H = 400;
+export const T = { x: 50, y: 24, w: 580, h: 352 }; // the desk
 export const MAX_PULL = 130;
 export const MAX_SPEED = 24;
 export const SPIN = 0.3;
@@ -31,6 +32,24 @@ export const TYPES: Record<PenTypeId, PenType> = {
   hexy: { label: 'Hexy', desc: 'Clear six-sided barrel. The everyday all-rounder.', L: 150, w: 12, density: 0.002, grip: 0.06, rest: 0.5, style: 'clear' },
   tank: { label: 'Tank', desc: 'Fat rubber-grip pen. Heavy and hard to push, but slow.', L: 140, w: 15, density: 0.0032, grip: 0.068, rest: 0.35, style: 'solid' },
   jara: { label: 'Jara', desc: 'Slim and light. Flies far and fast, but falls easy.', L: 156, w: 10, density: 0.0013, grip: 0.05, rest: 0.6, style: 'slim' },
+};
+
+export type SurfaceId = 'smooth' | 'wood' | 'rough' | 'cement';
+export type Surface = {
+  label: string;
+  desc: string;
+  grip: number; // multiplies every pen's friction: below 1 slides further, above 1 stops sooner
+  from: string; // desk colours, top-left to bottom-right
+  to: string;
+  edge: string;
+  grain: number; // how strongly the wood grain shows, 0 for none
+};
+
+export const SURFACES: Record<SurfaceId, Surface> = {
+  smooth: { label: 'Smooth', desc: 'New formica top. Biros slide far, so go easy.', grip: 0.65, from: '#ece5d2', to: '#d8ceb4', edge: 'rgba(90,80,60,.6)', grain: 0.2 },
+  wood: { label: 'Wooden', desc: 'The normal classroom desk.', grip: 1, from: '#c58d55', to: '#a56e3c', edge: 'rgba(60,30,8,.55)', grain: 1 },
+  rough: { label: 'Rough', desc: 'Old desk, scratched and carved. Biros stop fast, so flick hard.', grip: 1.45, from: '#9a6a3f', to: '#74481f', edge: 'rgba(40,20,5,.65)', grain: 1.9 },
+  cement: { label: 'Cement', desc: 'The classroom floor. Biros barely slide. Give it everything.', grip: 1.75, from: '#bdbbb3', to: '#9d9b94', edge: 'rgba(60,60,60,.6)', grain: 0 },
 };
 
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -72,6 +91,7 @@ export function statBars(sp: PenSpec) {
 export type Overlay =
   | null
   | { kind: 'card'; title: string; text: string; button: string }
+  | { kind: 'desk'; title: string; button: string; surface: SurfaceId }
   | { kind: 'pick'; title: string; button: string; picking: number; choice: Choice };
 
 export type Ui = {
@@ -92,5 +112,5 @@ export const INITIAL_UI: Ui = {
   scores: [0, 0],
   active: null,
   status: '',
-  overlay: { kind: 'card', title: 'Oya, biro fight!', text: HOW_TO, button: 'Start' },
+  overlay: { kind: 'card', title: 'Ready to fight?', text: HOW_TO, button: 'Start' },
 };

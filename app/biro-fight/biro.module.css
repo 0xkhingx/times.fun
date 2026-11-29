@@ -205,6 +205,18 @@
   gap: 8px;
   margin: 0 0 10px;
 }
+.desks {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.desks i {
+  display: block;
+  height: 44px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
 .opt {
   background: none;
   border: 1.5px solid var(--floor-line);

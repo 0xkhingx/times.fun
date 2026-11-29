@@ -1,18 +1,14 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { PureWater } from '@/components/PureWater';
-import { GAMES, SITE_NAME, isNew, type GameCard } from '@/lib/site';
+import { GAMES, SITE_NAME, type GameCard } from '@/lib/site';
 
-// one corner sticker per card, most useful first
-// shortcut: "New" is worked out at build time, so it only expires on the next deploy
-const sticker = (g: GameCard) => (!g.ready ? 'Soon' : isNew(g.added) ? 'New' : g.multiplayer ? 'With friends' : null);
+// a corner sticker only where it tells you something before you tap
+const sticker = (g: GameCard) => (!g.ready ? 'Soon' : g.multiplayer ? 'With friends' : null);
 
 export default function Home() {
   return (
     <main className="home">
-      <PureWater />
       <h1>{SITE_NAME}</h1>
-      <p className="tagline">games from Nigerian school days</p>
       <ul className="grid">
         {GAMES.map((g, i) => {
           const label = `${g.title}. ${g.hook}${g.multiplayer ? ' Play with friends.' : ''}${g.ready ? '' : ' Coming soon.'}`;
@@ -40,7 +36,6 @@ export default function Home() {
         })}
       </ul>
       <footer>
-        <p>Free to play, no sign-up, light on data. More games dey come.</p>
         <Link href="/about">About</Link>
       </footer>
     </main>

@@ -21,7 +21,7 @@ export default function About() {
           </li>
         ))}
         <li>
-          Where E Dey? hand outline: <a href="https://commons.wikimedia.org/wiki/File:Hand_left.svg">drawing by Cy21</a>, CC BY-SA 3.0, cropped and mirrored.
+          Find the Number hand outline: <a href="https://commons.wikimedia.org/wiki/File:Hand_left.svg">drawing by Cy21</a>, CC BY-SA 3.0, cropped and mirrored.
         </li>
       </ul>
     </main>

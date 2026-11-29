@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { Patrick_Hand } from 'next/font/google';
 import { game } from '@/lib/site';
-import WhereEDey from './WhereEDey';
+import FindTheNumber from './FindTheNumber';
 
-const g = game('where-e-dey');
+const g = game('find-the-number');
 const hand = Patrick_Hand({ subsets: ['latin'], weight: '400', display: 'swap', variable: '--font-hand' });
 
 export const metadata: Metadata = {
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <main>
-      <WhereEDey fontClass={hand.variable} />
+      <FindTheNumber fontClass={hand.variable} />
     </main>
   );
 }

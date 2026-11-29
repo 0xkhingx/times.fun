@@ -16,7 +16,7 @@ const vib = (ms: number) => {
   } catch {}
 };
 
-export default function WhereEDey({ fontClass }: { fontClass: string }) {
+export default function FindTheNumber({ fontClass }: { fontClass: string }) {
   const [round, setRound] = useState<Round | null>(null);
   const [phase, setPhase] = useState<Phase>('intro');
   const [found, setFound] = useState<number[]>([]);
@@ -77,7 +77,7 @@ export default function WhereEDey({ fontClass }: { fontClass: string }) {
       return;
     }
     setTarget(nextTarget);
-    setStatus(hit ? `Yes, ${l} dey inside. Next number.` : `No ${l}. Find another number.`);
+    setStatus(hit ? `Yes, ${l} is in the word. Next number.` : `No ${l}. Find another number.`);
     setPhase('find');
   }
 
@@ -87,7 +87,7 @@ export default function WhereEDey({ fontClass }: { fontClass: string }) {
     <div className={`${s.game} ${fontClass}`} data-game>
       <div className={s.top}>
       <div className={s.head}>
-        <h1>Where E Dey?</h1>
+        <h1>Find the Number</h1>
         <span className={s.clock} aria-label="Time">
           {clock(elapsed)}
         </span>
@@ -159,12 +159,12 @@ export default function WhereEDey({ fontClass }: { fontClass: string }) {
             <div className={s.card}>
               {phase === 'intro' ? (
                 <>
-                  <h2>Oya, find am!</h2>
+                  <h2>Ready?</h2>
                   <p>{HOW_TO}</p>
                 </>
               ) : (
                 <>
-                  <h2>You finish am!</h2>
+                  <h2>You finished!</h2>
                   <p>
                     The word was <b>{round?.word}</b>. You found {found.length} {found.length === 1 ? 'number' : 'numbers'} in <b>{clock(elapsed)}</b>.
                   </p>
@@ -178,7 +178,7 @@ export default function WhereEDey({ fontClass }: { fontClass: string }) {
         )}
       </div>
 
-      <GameBar title="Where E Dey?" howTo={HOW_TO} status={status} />
+      <GameBar title="Find the Number" howTo={HOW_TO} status={status} />
     </div>
   );
 }

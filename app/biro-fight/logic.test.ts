@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { T, flick, offTable, roundWinner, spec } from './logic';
+import { SURFACES, T, flick, offTable, roundWinner, spec } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -35,4 +35,12 @@ test('flick: centre grab gives no spin, off-centre grab spins, direction flips w
   const b = flick(0, -40, 0, -1, 1, sp).spin;
   expect(a).not.toBe(0);
   expect(a).toBeCloseTo(-b);
+});
+
+test('desk surfaces run from slippery to rough, with the wooden desk as the baseline', () => {
+  const { smooth, wood, rough, cement } = SURFACES;
+  expect(wood.grip).toBe(1);
+  expect(smooth.grip).toBeLessThan(wood.grip);
+  expect(rough.grip).toBeGreaterThan(wood.grip);
+  expect(cement.grip).toBeGreaterThan(rough.grip);
 });
