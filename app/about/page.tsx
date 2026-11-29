@@ -15,7 +15,7 @@ export default function About() {
       </p>
       <h2 style={{ margin: '36px 0 0', fontSize: '1rem' }}>Photo credits</h2>
       <ul className="credits">
-        {GAMES.map((g) => (
+        {GAMES.filter((g) => g.ready).map((g) => (
           <li key={g.slug}>
             {g.title}: <a href={g.photo.href}>photo by {g.photo.by}</a>, {g.photo.license}, cropped.
           </li>

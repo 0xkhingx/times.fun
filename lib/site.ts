@@ -1,8 +1,10 @@
 // The site name lives here and nowhere else.
 export const SITE_NAME = 'times.fun';
 export const SITE_TAGLINE = 'Nigerian playground games on your phone. Free, no sign-up, light on data.';
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:5195';
-export const CONTACT_URL = process.env.NEXT_PUBLIC_CONTACT_URL ?? 'mailto:hello@example.com';
+// On Vercel the production address is known at build time, so share links and preview images point at the live site.
+const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? (vercel ? `https://${vercel}` : 'http://localhost:5195');
+export const CONTACT_URL = process.env.NEXT_PUBLIC_CONTACT_URL ?? 'mailto:0xkhingx@gmail.com';
 
 export type GameCard = {
   slug: string;
