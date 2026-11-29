@@ -1,0 +1,349 @@
+/* Shared design tokens. Games add their own on top, scoped to their root. */
+:root {
+  --bg: #f4f1e8;
+  --fg: #1c1f1a;
+  --muted: #5b6156;
+  --line: #d8d4c6;
+  --accent: #0a7d45;
+  --header-h: 48px;
+  --radius: 18px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151813;
+    --fg: #ecebe2;
+    --muted: #a3aa9c;
+    --line: #2a2f27;
+    --accent: #58d695;
+    color-scheme: dark;
+  }
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-tap-highlight-color: transparent; /* we give our own :active feedback */
+  -webkit-text-size-adjust: 100%;
+}
+/* games are app-like screens: no pull-to-refresh mid-drag. The homepage stays a normal document. */
+html:has([data-game]) {
+  overscroll-behavior: none;
+}
+html,
+body {
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body), system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+a {
+  color: inherit;
+}
+button,
+a {
+  touch-action: manipulation; /* no double-tap-zoom wait */
+}
+button {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.1s var(--ease-out);
+}
+button:not(:disabled):active {
+  transform: scale(0.96);
+}
+input,
+textarea,
+select {
+  font-size: 16px; /* anything smaller makes iOS zoom the page on focus */
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- site chrome ---- */
+.site-header {
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+.site-header a {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 12px;
+  text-decoration: none;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.site-header a.quiet {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.page {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 16px calc(56px + env(safe-area-inset-bottom, 0px));
+}
+.page h1 {
+  font-size: clamp(2rem, 8.4vw, 3.4rem);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  margin: 0 0 12px;
+  max-width: 14ch;
+  text-wrap: balance;
+}
+.page .lede {
+  color: var(--muted);
+  margin: 0 0 26px;
+  max-width: 40ch;
+  font-size: 1.05rem;
+}
+
+/* ---- homepage: wordmark, one line, then straight into the banners ---- */
+body:has(.home) .site-header {
+  display: none; /* the wordmark below is the header here */
+}
+.home {
+  position: relative;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 44px 14px calc(40px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+}
+.home h1 {
+  margin: 0;
+  font-size: clamp(2.6rem, 12vw, 4rem);
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.tagline {
+  margin: 6px 0 24px;
+  color: var(--muted);
+}
+.water {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 560px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 15px;
+  }
+}
+@media (min-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.card {
+  position: relative;
+  display: block;
+  border: 2px solid var(--fg);
+  border-radius: 15px;
+  overflow: hidden;
+  transition: transform 0.07s linear, box-shadow 0.07s linear;
+}
+.card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 8 / 3;
+  object-fit: cover;
+}
+/* the game's name over the photo, on a dark fade so it reads on any picture */
+.card .name {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 34px 14px 10px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.78));
+  color: #fff;
+  font-size: clamp(1.25rem, 5.6vw, 1.6rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-align: left;
+  text-wrap: balance;
+}
+a.card:active {
+  transform: scale(0.98);
+}
+@media (hover: hover) and (pointer: fine) {
+  a.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 0 var(--fg);
+  }
+}
+.sticker {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 9px;
+  border: 2px solid #1c1f1a;
+  border-radius: 999px;
+  background: #ffd34d;
+  color: #1c1f1a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  transform: rotate(4deg);
+}
+.home footer {
+  margin-top: 36px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.home footer p {
+  margin: 0;
+}
+.home footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--fg);
+  font-weight: 700;
+}
+
+/* ---- shared game parts, themed by each game's --text / --card / --line / --key-* tokens ---- */
+.keys {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.keys button {
+  font: inherit;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--key-bg);
+  color: var(--key-fg);
+  cursor: pointer;
+}
+/* 26 letters in rows of 7: centre the last row of five */
+.keys button:nth-child(22) {
+  grid-column-start: 2;
+}
+.keys button[data-used='hit'] {
+  background: var(--hit);
+  border-color: var(--hit);
+  color: #fff;
+}
+.keys button[data-used='miss'] {
+  background: none;
+  color: var(--miss);
+  text-decoration: line-through;
+}
+.gamebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+}
+.gamebar > p {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+.gamebar > button {
+  flex: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.gamebar dialog {
+  width: calc(100% - 40px);
+  max-width: 330px;
+  padding: 22px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--text);
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.3);
+}
+.gamebar dialog::backdrop {
+  background: var(--scrim);
+}
+.gamebar dialog h2 {
+  margin: 0 0 8px;
+  font-size: 1.4rem;
+  line-height: 1.1;
+}
+.gamebar dialog p {
+  margin: 0 0 18px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.gamebar dialog button {
+  font: inherit;
+  font-weight: 700;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--card);
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  button {
+    transition: none;
+  }
+}
+
+.credits {
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.credits a {
+  display: inline-block;
+  padding: 6px 0;
+}
