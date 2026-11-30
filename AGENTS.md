@@ -37,6 +37,21 @@ Then open the game you changed at 360x640 (a small Android phone) and play it on
 
 Do not add AI or tool attribution lines (for example `Co-Authored-By` an AI, or "Generated with ...") to commits, PR descriptions or comments. The history should read as the project's own.
 
+## Quality gate: when a task is done
+
+A task is done only when all of this holds. If any of it does not, report the task as **not done** and say what you need.
+
+1. **Checks.** Every command under "Verify before opening a PR" passes on the PR's last commit.
+2. **Acceptance criteria.** Each one in the ticket is ticked only with how it was verified. One that was not verified is listed as not verified.
+3. **Review findings.** Read every Qodo finding against the code and the ticket, requirement gaps first.
+   - **High or Medium, and valid** (Bug, Rule violation or Requirement gap): fix it, rerun the checks, push.
+   - **High or Medium, and you believe it is wrong:** do not change code. Reply on the PR with the evidence from the code. The task is not done until the owner agrees.
+   - **Low:** leave the code unchanged and list each one for the owner, with one line on whether you think it is worth doing.
+4. **The review covers the last commit.** The latest completed Qodo review must name the PR's head commit. A review that was skipped (Qodo says it judged the change trivial) or has not arrived is not a pass: say "not reviewed".
+5. **Two rounds, then stop.** After two fix-and-review rounds, if a High or Medium finding is still open or new ones keep appearing, stop and ask for help.
+
+Merging is always the owner's decision.
+
 ## Rules
 
 ### 1. The Plain English Rule
