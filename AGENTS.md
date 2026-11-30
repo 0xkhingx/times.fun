@@ -73,13 +73,3 @@ Do not add AI or tool attribution lines (for example `Co-Authored-By` an AI, or 
 **Where:** scripts and workflows in `scripts/` and `.github/` that run external commands (`git`, `gh`, `npm`, `claude`).
 **Rule:** after any external command whose failure changes what should happen next, check that it succeeded before going on. Decide on purpose what a failure does: stop, skip this run, or ask for help. This does not mean a check after every command, only after the ones the next step depends on.
 **Why:** the review of PR #9 (the factory script) found three bugs with one cause: the script ran a command and carried on without checking that it worked. A failed claim on a ticket still started work, a failed `git fetch` built on an old `main`, and a crashed agent left its ticket marked in progress.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->

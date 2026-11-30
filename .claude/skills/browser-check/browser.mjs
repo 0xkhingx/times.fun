@@ -27,7 +27,7 @@ NOT ALL PASSED`);
   let said = '', died = null;
   chrome.stderr.on('data', (d) => (said = (said + d).slice(-600)));
   chrome.on('error', (e) => (died = e.message));
-  chrome.on('exit', (code) => (died ??= `exited with code ${code}`));
+  chrome.on('exit', (code, signal) => (died ??= `exited with ${code === null ? `signal ${signal}` : `code ${code}`}`));
   let target, port;
   for (let i = 0; i < 120 && !target && !died; i++) {
     await sleep(250);
@@ -157,7 +157,16 @@ export function biro(b, base) {
     const r = await b.ev(`(() => { const r = document.querySelector('[data-game] canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
     const k = Math.min(r.w / 680, r.h / 400);
     const at = (wx, wy) => ({ x: r.x + (r.w - 680 * k) / 2 + wx * k, y: r.y + (r.h - 400 * k) / 2 + wy * k });
-    await b.drag(at(178, 200), at(178 + dx, 200));
+    // A round starts the biro up to 50px above or below the middle and tilted, so one fixed point can miss it.
+    // The game answers a miss with "Touch your own biro first": try the next point until a press lands.
+    for (const y of [200, 165, 235, 135, 265]) {
+      const before = await status();
+      await b.drag(at(178, y), at(178 + dx, y));
+      const after = await status();
+      if (/^Touch /.test(after)) continue;
+      if (after !== before) return;
+    }
+    throw new Error(`no flick registered; the status is "${await status()}". Is it the blue biro's turn?`);
   };
   return {
     status,
@@ -177,13 +186,8 @@ export function biro(b, base) {
       }
       if (await b.ev(`!!(${GO})`)) throw new Error(`a card is still showing after ${times} presses`);
     },
-    /** One gentle flick of the blue biro, on a 680x400 desk drawn to fit the canvas. Throws if the game did not react. */
-    async flick() {
-      const before = await status();
-      await pull(-40);
-      const after = await status();
-      if (before === after) throw new Error(`the flick did not register; status stayed "${after}"`);
-    },
+    /** One gentle flick of the blue biro, on a 680x400 desk drawn to fit the canvas. Throws if the game refused the touch or did not react. */
+    flick: () => pull(-40),
     /**
      * Lose a whole match on purpose: flick the blue biro off its own side of the desk three times.
      * Call after press() has reached play. Returns the text of the end card.

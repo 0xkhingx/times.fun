@@ -20,9 +20,10 @@ try {
   check('a flick is saved as a match in play', (await game.saved('biro-fight-streak'))?.open, true);
 
   if (process.env.MONITOR_BREAK === '1') check('controlled failure: this text is never on the page', await game.status(), 'this is not the status');
+  await b.screenshot('monitor.png'); // kept by the workflow only when the run fails
   done();
 } catch (e) {
-  await b.screenshot('monitor-failure.png').catch(() => {});
+  await b.screenshot('monitor.png').catch(() => {});
   done(e);
 } finally {
   b.close();

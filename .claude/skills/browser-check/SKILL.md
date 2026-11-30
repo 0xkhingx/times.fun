@@ -21,6 +21,8 @@ If a criterion cannot be observed from the page (for example "feels smooth"), do
 
 ## Steps
 
+0. **Check `AGENTS.md` is clean first:** `git diff --quiet AGENTS.md` must succeed. `next dev` appends a block to that file and step 6 restores it, which would also throw away any edit of yours. If it has uncommitted changes, commit them or stop and ask.
+
 1. **Start a dev server on port 5196.** Never 5195: the owner keeps their own server there.
 
    ```
