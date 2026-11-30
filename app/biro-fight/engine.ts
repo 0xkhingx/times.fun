@@ -111,6 +111,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       makePen(1, T.x + T.w * 0.78 + rnd(-15, 15), H / 2 + rnd(-50, 50), Math.PI / 2 + rnd(-0.5, 0.5)),
     ];
     Composite.add(engine.world, pens.map((p) => p.body));
+    // where the blue biro starts this round, in world units, so the browser checks can grab it
+    canvas.dataset.bluePen = JSON.stringify({ x: pens[0].body.position.x, y: pens[0].body.position.y });
     turn = starter;
     phase = 'aim';
     drag = null;

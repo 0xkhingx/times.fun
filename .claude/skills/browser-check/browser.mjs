@@ -136,10 +136,11 @@ export function biro(b, base) {
   };
   // drag from the blue biro's starting point; the biro flies the opposite way to the pull
   const pull = async (dx) => {
-    const r = await b.ev(`(() => { const r = document.querySelector('[data-game] canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+    const r = await b.ev(`(() => { const c = document.querySelector('[data-game] canvas'); const r = c.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, pen: JSON.parse(c.dataset.bluePen) }; })()`);
     const k = Math.min(r.w / 680, r.h / 400);
     const at = (wx, wy) => ({ x: r.x + (r.w - 680 * k) / 2 + wx * k, y: r.y + (r.h - 400 * k) / 2 + wy * k });
-    await b.drag(at(178, 200), at(178 + dx, 200));
+    // grab the blue biro where the engine placed it this round, which is randomized
+    await b.drag(at(r.pen.x, r.pen.y), at(r.pen.x + dx, r.pen.y));
   };
   return {
     status,
