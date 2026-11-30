@@ -108,6 +108,7 @@ test('a win that beats the record is a new best; anything else is not', () => {
   const win = (s: { now: number; best: number }) => isNewBest(s, nextStreak(s, true));
   expect(win({ now: 2, best: 2 })).toBe(true);
   expect(win({ now: 1, best: 5 })).toBe(false);
+  expect(win({ now: 0, best: 0 })).toBe(false);
   const losing = { now: 5, best: 5 };
   expect(isNewBest(losing, nextStreak(losing, false))).toBe(false);
 });
