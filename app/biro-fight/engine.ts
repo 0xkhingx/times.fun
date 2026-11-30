@@ -2,7 +2,7 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { drawPen, rr } from './draw';
-import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, STREAK_KEY, WIN, clamp, flick, friction, nextStreak, offTable, powerFor, parseStreak, roundWinner, settleStreak, slow, spec } from './logic';
+import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, STREAK_KEY, WIN, clamp, flick, friction, isNewBest, nextStreak, offTable, powerFor, parseStreak, roundWinner, settleStreak, slow, spec } from './logic';
 import type { Streak } from './logic';
 import type { Choice, Mode, Overlay, PenSpec, PenTypeId, SurfaceId, Ui } from './logic';
 
@@ -281,9 +281,10 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       title = mode === 'cpu' ? (winner === 0 ? 'Champion of the class!' : 'The computer wins.') : `${name(winner)} is the champion!`;
       text = `Final score ${scores[0]}–${scores[1]}.`;
       if (mode === 'cpu') {
-        const st = streak((was) => nextStreak(was, winner === 0));
+        let before: Streak = { now: 0, best: 0 };
+        const st = streak((was) => nextStreak((before = was), winner === 0));
         letGo();
-        if (st && st.best > 0) text += ` Win streak: ${st.now}. Best: ${st.best}.`;
+        if (st && st.best > 0) text += ` Win streak: ${st.now}. Best: ${st.best}.${isNewBest(before, st) ? ' New best!' : ''}`;
       }
     }
     ui();
