@@ -36,7 +36,7 @@ If a criterion cannot be observed from the page (for example "feels smooth"), do
 
    const b = await open();
    const game = biro(b, 'http://localhost:5196');
-   const { check, done } = checklist();
+   const { check, eventually, done } = checklist();
    try {
      await game.load();
      await game.save('biro-fight-streak', { now: 3, best: 5 });
@@ -50,7 +50,7 @@ If a criterion cannot be observed from the page (for example "feels smooth"), do
    }
    ```
 
-   One `check(name, observed, expected)` per acceptance criterion, named in the ticket's words. Read `browser.mjs` for the full list of helpers: `press`, `flick`, `loseMatch`, `tap`, `save`, `saved`, `status`, `secondTab`, `beforeLoad`, `warnings`, `screenshot`, `ev`.
+   One `check(name, observed, expected)` per acceptance criterion, named in the ticket's words. For a value that changes just after a reload or after a tab closes (saved state is settled a moment after the page loads), use `await eventually(name, () => game.saved(key), expected)` instead: a single read straight after `load()` can be too early and report a failure that is not one. Read `browser.mjs` for the full list of helpers: `press`, `flick`, `loseMatch`, `tap`, `save`, `saved`, `status`, `secondTab`, `beforeLoad`, `warnings`, `screenshot`, `ev`.
 
 3. **Cover the three cases that have already bitten this project,** whenever the change touches saved state:
    - a reload in the middle of the action

@@ -117,6 +117,18 @@ export function checklist() {
       results.push(ok);
       console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}\n      observed ${JSON.stringify(got)}${ok ? '' : `, expected ${JSON.stringify(want)}`}`);
     },
+    /**
+     * Like check, but for a value that settles a moment after an action (a reload, a second tab closing):
+     * calls `read` until it gives `want` or `seconds` run out, then records what it last saw.
+     */
+    async eventually(name, read, want, seconds = 5) {
+      let got = await read();
+      for (let i = 0; i < seconds * 4 && JSON.stringify(got) !== JSON.stringify(want); i++) {
+        await sleep(250);
+        got = await read();
+      }
+      this.check(name, got, want);
+    },
     /** Print the verdict and set the exit code. A check that threw counts as a failure. */
     done(error) {
       if (error) console.log(`ERROR ${error.message}`);
