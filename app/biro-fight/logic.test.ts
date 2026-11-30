@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, nextStreak, parseStreak, roundWinner, slow, spec } from './logic';
+import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, nextStreak, parseStreak, roundWinner, slow, spec, streakBrag } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -82,4 +82,10 @@ test('a bad saved streak counts as none', () => {
   const none = { now: 0, best: 0 };
   for (const raw of [null, '', 'null', 'x', '{"now":-1,"best":2}', '{"now":3,"best":1}', '{"now":"2","best":2}']) expect(parseStreak(raw)).toEqual(none);
   expect(parseStreak('{"now":1,"best":4}')).toEqual({ now: 1, best: 4 });
+});
+
+test('share text mentions the best streak only when there is one', () => {
+  expect(streakBrag({ now: 0, best: 4 })).toBe('My best win streak in Biro Fight is 4. Can you beat it?');
+  expect(streakBrag({ now: 1, best: 1 })).toBe('My best win streak in Biro Fight is 1. Can you beat it?');
+  expect(streakBrag(parseStreak(null))).toBeUndefined();
 });
