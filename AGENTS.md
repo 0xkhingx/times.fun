@@ -1,0 +1,61 @@
+# times.fun
+
+A site of small Nigerian childhood games that run in the browser, built for phones on limited data. Live at https://timesfun.vercel.app. Next.js (App Router) + TypeScript, CSS modules, Matter.js for physics, Vitest for tests.
+
+## Setup
+
+```
+npm install
+npm run dev        # http://localhost:5195
+```
+
+## Verify before opening a PR
+
+All four must pass:
+
+```
+npm test           # Vitest
+npm run typecheck  # tsc --noEmit
+npm run lint       # eslint
+npm run build      # next build
+```
+
+Then open the game you changed at 360x640 (a small Android phone) and play it once.
+
+## Layout
+
+- `app/<game>/logic.ts`: the game's rules as pure functions. `logic.test.ts` sits beside it.
+- `app/<game>/engine.ts` and the `.tsx` component: canvas, input, browser APIs.
+- `lib/site.ts`: site name, URLs and the list of games.
+- `components/`: pieces shared by more than one game.
+
+## Deploys
+
+`main` deploys to the live site on every push. Do not set `ready: true` on a game in `lib/site.ts`, and do not change the site name anywhere but `lib/site.ts`, unless the task says so. A half-finished game on the homepage is worse than a short list.
+
+## Rules
+
+### 1. The Plain English Rule
+**Where:** every string a player can read: buttons, statuses, cards, game names, page titles, share text.
+**Rule:** write plain English. No Pidgin and no slang. The only exception is the Word of the Day entries and their example sentences, because Nigerian words are that game's subject.
+**Why:** the games are Nigerian; the instructions do not need to perform it. Slang in the UI reads as forced, and it shuts out players who never learned it.
+
+### 2. The Real Photos Rule
+**Where:** homepage cards and any other picture on the site.
+**Rule:** use real, licensed photographs. Do not draw illustrations in code (SVG or canvas art standing in for a photo). Every photo records its author, licence and source in `lib/site.ts` and is credited on `/about`.
+**Why:** code-drawn card art was tried and rejected; it looked generic. Recording the source next to the image is what keeps the licence terms met.
+
+### 3. The Rules Are Pure Rule
+**Where:** `app/<game>/logic.ts`.
+**Rule:** game rules and tuning live in `logic.ts` with no DOM, no canvas, no `localStorage` and no physics engine. Any new rule gets a test in `logic.test.ts`. The engine and component only call into it.
+**Why:** a physics game cannot be checked by reading the code. Pure rules are the part an agent and a reviewer can verify without playing a match.
+
+### 4. The Phone Budget Rule
+**Where:** dependencies, images, fonts, anything shipped to the browser.
+**Rule:** do not add a runtime dependency for something a few lines or the platform can do. Homepage card images are 640x240 WebP. Load a game's engine only on that game's page.
+**Why:** players are on phones with paid, metered data. Every extra kilobyte costs them money.
+
+### 5. The No Silent Failure Rule
+**Where:** every `catch`, and every use of browser storage.
+**Rule:** a failure in something optional (saving a streak, sharing) must not stop the game, but it must leave a trace: `console.warn` with what failed. An empty `catch` needs a comment saying why nothing is worth logging.
+**Why:** the first reviewed PR swallowed a storage error in an empty `catch`. The streak would have vanished for some players with nothing to explain it.
