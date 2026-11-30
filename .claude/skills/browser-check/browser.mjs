@@ -23,8 +23,13 @@ NOT ALL PASSED`);
   const profile = mkdtempSync(path.join(tmpdir(), 'browser-check-'));
   // port 0: Chrome picks a free port and writes it to a file, so two checks never share a browser
   const chrome = spawn(CHROME, ['--headless=new', ...(process.env.CI ? ['--no-sandbox'] : []), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank']); // hosted CI runners block Chrome's sandbox
+  // keep what Chrome says and whether it died, so a failed start explains itself
+  let said = '', died = null;
+  chrome.stderr.on('data', (d) => (said = (said + d).slice(-600)));
+  chrome.on('error', (e) => (died = e.message));
+  chrome.on('exit', (code) => (died ??= `exited with code ${code}`));
   let target, port;
-  for (let i = 0; i < 40 && !target; i++) {
+  for (let i = 0; i < 120 && !target && !died; i++) {
     await sleep(250);
     try {
       port = readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split(/\s/)[0];
@@ -38,7 +43,7 @@ NOT ALL PASSED`);
   }
   if (!target) {
     chrome.kill();
-    throw new Error(`Chrome did not start from ${CHROME}. Set CHROME_PATH.`);
+    throw new Error(`Chrome did not give a debugging port. Path: ${CHROME} (set CHROME_PATH to change it). ${died ?? 'Still running after 30s.'} Chrome said: ${said.trim() || 'nothing'}`);
   }
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
