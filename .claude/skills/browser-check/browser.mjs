@@ -111,7 +111,7 @@ NOT ALL PASSED`);
 /** Collects one PASS or FAIL line per acceptance criterion, each with the value that was observed. */
 export function checklist() {
   const results = [];
-  return {
+  const api = {
     check(name, got, want) {
       const ok = JSON.stringify(got) === JSON.stringify(want);
       results.push(ok);
@@ -127,7 +127,7 @@ export function checklist() {
         await sleep(250);
         got = await read();
       }
-      this.check(name, got, want);
+      api.check(name, got, want);
     },
     /** Print the verdict and set the exit code. A check that threw counts as a failure. */
     done(error) {
@@ -137,6 +137,7 @@ export function checklist() {
       process.exitCode = ok ? 0 : 1;
     },
   };
+  return api;
 }
 
 /** Helpers for Biro Fight. */
