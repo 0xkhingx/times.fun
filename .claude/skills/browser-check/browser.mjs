@@ -1,0 +1,146 @@
+// Headless Chrome at phone size, driven over the DevTools protocol. No dependencies: needs Node 22+ and Chrome.
+// See SKILL.md in this folder for when and how to use it.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// shortcut: Windows default path only; set CHROME_PATH on another machine.
+const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+
+/** Start Chrome and return helpers bound to one 360x640 tab. Always call close() when done. */
+export async function open(port = 9333) {
+  const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(path.join(tmpdir(), 'browser-check-'))}`, 'about:blank']);
+  let target;
+  for (let i = 0; i < 40 && !target; i++) {
+    await sleep(250);
+    target = await fetch(`http://127.0.0.1:${port}/json`)
+      .then((r) => r.json())
+      .then((t) => t.find((x) => x.type === 'page'))
+      .catch(() => undefined);
+  }
+  if (!target) {
+    chrome.kill();
+    throw new Error(`Chrome did not start from ${CHROME}. Set CHROME_PATH.`);
+  }
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let id = 0;
+  const waiting = new Map();
+  const warnings = []; // every console.warn and console.error the page makes
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id) waiting.get(d.id)?.(d);
+    if (d.method === 'Runtime.consoleAPICalled' && ['warning', 'error'].includes(d.params.type)) warnings.push(d.params.args.map((a) => a.value ?? a.description).join(' '));
+  };
+  const send = (method, params = {}) =>
+    new Promise((res) => {
+      waiting.set(++id, res);
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  /** Run JavaScript in the page and return its value. */
+  const ev = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (r.result.exceptionDetails) throw new Error(`${expression} -> ${r.result.exceptionDetails.exception?.description ?? 'threw'}`);
+    return r.result.result.value;
+  };
+  await send('Page.enable');
+  await send('Runtime.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 2, mobile: true });
+
+  return {
+    send,
+    ev,
+    warnings,
+    /** Go to a URL and wait until `ready` (a JS expression) is true. */
+    async goto(url, ready = 'document.readyState === "complete"') {
+      await send('Page.navigate', { url });
+      for (let i = 0; i < 80; i++) {
+        await sleep(250);
+        if (await ev(`!!(${ready})`).catch(() => false)) return sleep(400);
+      }
+      throw new Error(`${url} never became ready: ${ready}`);
+    },
+    /** A real mouse drag in page coordinates, which the page sees as pointer events. */
+    async drag(from, to) {
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...from, button: 'left', buttons: 1, clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...to, button: 'left', buttons: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...to, button: 'left', clickCount: 1 });
+      await sleep(300);
+    },
+    /** Open the same site in a second tab. Returns a function that closes it. */
+    async secondTab(url) {
+      const t = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' }).then((r) => r.json());
+      await sleep(5000);
+      return () => fetch(`http://127.0.0.1:${port}/json/close/${t.id}`);
+    },
+    /** Run a script before the page's own code on every later load, for example to make storage throw. */
+    beforeLoad: (source) => send('Page.addScriptToEvaluateOnNewDocument', { source }),
+    async screenshot(file) {
+      writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+    },
+    close() {
+      ws.close();
+      chrome.kill();
+    },
+  };
+}
+
+/** Collects one PASS or FAIL line per acceptance criterion, each with the value that was observed. */
+export function checklist() {
+  const results = [];
+  return {
+    check(name, got, want) {
+      const ok = JSON.stringify(got) === JSON.stringify(want);
+      results.push(ok);
+      console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}\n      observed ${JSON.stringify(got)}${ok ? '' : `, expected ${JSON.stringify(want)}`}`);
+    },
+    /** Print the verdict and set the exit code. A check that threw counts as a failure. */
+    done(error) {
+      if (error) console.log(`ERROR ${error.message}`);
+      const ok = !error && results.length > 0 && results.every(Boolean);
+      console.log(ok ? `ALL ${results.length} PASS` : 'NOT ALL PASSED');
+      process.exitCode = ok ? 0 : 1;
+    },
+  };
+}
+
+/** Helpers for Biro Fight. */
+export function biro(b, base) {
+  const GO = `document.querySelector('[data-game] [class*="overlay"] button[class*="go"]')`;
+  const button = (label) => `[...document.querySelectorAll('[data-game] button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)})`;
+  const status = () => b.ev(`document.querySelector('[data-game] [aria-live]').textContent`);
+  return {
+    status,
+    /** Load the game and wait until its engine is ready. */
+    load: () => b.goto(`${base}/biro-fight`, `(${GO}) && !(${GO}).disabled`),
+    /** Tap a button on the page by its exact label, such as "2 Players" or "Share". */
+    async tap(label) {
+      await b.ev(`(${button(label)}).click()`);
+      await sleep(300);
+    },
+    /** Tap the big card button `times` times. vs Computer needs 3 to reach play, 2 Players needs 4. */
+    async press(times) {
+      for (let i = 0; i < times; i++) {
+        await b.ev(`(${GO}).click()`);
+        await sleep(400);
+      }
+      if (await b.ev(`!!(${GO})`)) throw new Error(`a card is still showing after ${times} presses`);
+    },
+    /** One gentle flick of the blue biro. Throws if the game did not react. */
+    async flick() {
+      // the blue biro starts near (178, 200) on a 680x400 desk drawn to fit the canvas
+      const r = await b.ev(`(() => { const r = document.querySelector('[data-game] canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+      const k = Math.min(r.w / 680, r.h / 400);
+      const at = (wx, wy) => ({ x: r.x + (r.w - 680 * k) / 2 + wx * k, y: r.y + (r.h - 400 * k) / 2 + wy * k });
+      const before = await status();
+      await b.drag(at(178, 200), at(138, 200));
+      const after = await status();
+      if (before === after) throw new Error(`the flick did not register; status stayed "${after}"`);
+    },
+    saved: (key) => b.ev(`JSON.parse(localStorage.getItem(${JSON.stringify(key)}))`),
+    save: (key, value) => b.ev(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(value))})`),
+  };
+}
