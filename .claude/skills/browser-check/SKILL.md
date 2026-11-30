@@ -58,6 +58,8 @@ If a criterion cannot be observed from the page (for example "feels smooth"), do
    node .factory/checks/<name>.mjs
    ```
 
+   Run the check script in the foreground and wait for it to end, even if it takes several minutes. Only the dev server runs in the background. Do not report, and do not end your turn, until you have read the script's full output: in an unattended run, ending your turn ends the session and the check is lost.
+
    Exit code 0 means every check passed. Take a screenshot with `b.screenshot('.factory/checks/<name>.png')` at the moment that best shows the change.
 
 5. **Prove the check can fail.** For at least one criterion, confirm the check fails without the change (run it against `main`, or flip the expected value once and put it back). A check that cannot fail is not evidence.
