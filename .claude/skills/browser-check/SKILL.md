@@ -14,6 +14,11 @@ Unit tests prove the rules in `logic.ts`. They do not prove the game does the ri
 
 If a criterion cannot be observed from the page (for example "feels smooth"), do not invent a check. List it as **not verified** and say why.
 
+## What this cannot check
+
+- **Winning a match.** A win depends on the physics and cannot be scripted reliably. Do not try: two earlier runs spent their whole time on it and never finished. To reach the end card, lose on purpose with `game.loseMatch()`. A criterion that needs a win is covered by the unit tests in `logic.test.ts`; report it as "unit tests only, not seen in the browser".
+- **How something feels.** Speed, smoothness, whether a message reads well.
+
 ## Steps
 
 1. **Start a dev server on port 5196.** Never 5195: the owner keeps their own server there.
@@ -45,7 +50,7 @@ If a criterion cannot be observed from the page (for example "feels smooth"), do
    }
    ```
 
-   One `check(name, observed, expected)` per acceptance criterion, named in the ticket's words. Read `browser.mjs` for the full list of helpers: `press`, `flick`, `tap`, `save`, `saved`, `status`, `secondTab`, `beforeLoad`, `warnings`, `screenshot`, `ev`.
+   One `check(name, observed, expected)` per acceptance criterion, named in the ticket's words. Read `browser.mjs` for the full list of helpers: `press`, `flick`, `loseMatch`, `tap`, `save`, `saved`, `status`, `secondTab`, `beforeLoad`, `warnings`, `screenshot`, `ev`.
 
 3. **Cover the three cases that have already bitten this project,** whenever the change touches saved state:
    - a reload in the middle of the action
@@ -58,7 +63,7 @@ If a criterion cannot be observed from the page (for example "feels smooth"), do
    node .factory/checks/<name>.mjs
    ```
 
-   Run the check script in the foreground and wait for it to end, even if it takes several minutes. Only the dev server runs in the background. Do not report, and do not end your turn, until you have read the script's full output: in an unattended run, ending your turn ends the session and the check is lost.
+   Run one check script at a time, in the foreground, and wait for it to end. It is stopped after 4 minutes; a script that needs longer is trying to do too much. Only the dev server runs in the background. Do not report, and do not end your turn, until you have read the script's full output: in an unattended run, ending your turn ends the session and the check is lost.
 
    Exit code 0 means every check passed. Take a screenshot with `b.screenshot('.factory/checks/<name>.png')` at the moment that best shows the change.
 

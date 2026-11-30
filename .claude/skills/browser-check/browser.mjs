@@ -1,7 +1,7 @@
 // Headless Chrome at phone size, driven over the DevTools protocol. No dependencies: needs Node 22+ and Chrome.
 // See SKILL.md in this folder for when and how to use it.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -10,12 +10,27 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // shortcut: Windows default path only; set CHROME_PATH on another machine.
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
-/** Start Chrome and return helpers bound to one 360x640 tab. Always call close() when done. */
-export async function open(port = 9333) {
-  const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(path.join(tmpdir(), 'browser-check-'))}`, 'about:blank']);
-  let target;
+/**
+ * Start Chrome and return helpers bound to one 360x640 tab. Always call close() when done.
+ * The whole script is stopped after `limitMs`, so a check that hangs fails instead of running forever.
+ */
+export async function open(limitMs = 240000) {
+  setTimeout(() => {
+    console.log(`TIMEOUT: the check ran past ${limitMs / 1000}s and was stopped
+NOT ALL PASSED`);
+    process.exit(1);
+  }, limitMs).unref();
+  const profile = mkdtempSync(path.join(tmpdir(), 'browser-check-'));
+  // port 0: Chrome picks a free port and writes it to a file, so two checks never share a browser
+  const chrome = spawn(CHROME, ['--headless=new', ...(process.env.CI ? ['--no-sandbox'] : []), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank']); // hosted CI runners block Chrome's sandbox
+  let target, port;
   for (let i = 0; i < 40 && !target; i++) {
     await sleep(250);
+    try {
+      port = readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split(/\s/)[0];
+    } catch {
+      continue; // Chrome has not written it yet
+    }
     target = await fetch(`http://127.0.0.1:${port}/json`)
       .then((r) => r.json())
       .then((t) => t.find((x) => x.type === 'page'))
@@ -112,6 +127,20 @@ export function biro(b, base) {
   const GO = `document.querySelector('[data-game] [class*="overlay"] button[class*="go"]')`;
   const button = (label) => `[...document.querySelectorAll('[data-game] button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)})`;
   const status = () => b.ev(`document.querySelector('[data-game] [aria-live]').textContent`);
+  const card = async (seconds) => {
+    for (let i = 0; i < seconds * 4; i++) {
+      if (await b.ev(`!!(${GO}) && !(${GO}).disabled`)) return;
+      await sleep(250);
+    }
+    throw new Error(`no card with a button appeared within ${seconds}s`);
+  };
+  // drag from the blue biro's starting point; the biro flies the opposite way to the pull
+  const pull = async (dx) => {
+    const r = await b.ev(`(() => { const r = document.querySelector('[data-game] canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+    const k = Math.min(r.w / 680, r.h / 400);
+    const at = (wx, wy) => ({ x: r.x + (r.w - 680 * k) / 2 + wx * k, y: r.y + (r.h - 400 * k) / 2 + wy * k });
+    await b.drag(at(178, 200), at(178 + dx, 200));
+  };
   return {
     status,
     /** Load the game and wait until its engine is ready. */
@@ -124,21 +153,31 @@ export function biro(b, base) {
     /** Tap the big card button `times` times. vs Computer needs 3 to reach play, 2 Players needs 4. */
     async press(times) {
       for (let i = 0; i < times; i++) {
+        await card(10);
         await b.ev(`(${GO}).click()`);
         await sleep(400);
       }
       if (await b.ev(`!!(${GO})`)) throw new Error(`a card is still showing after ${times} presses`);
     },
-    /** One gentle flick of the blue biro. Throws if the game did not react. */
+    /** One gentle flick of the blue biro, on a 680x400 desk drawn to fit the canvas. Throws if the game did not react. */
     async flick() {
-      // the blue biro starts near (178, 200) on a 680x400 desk drawn to fit the canvas
-      const r = await b.ev(`(() => { const r = document.querySelector('[data-game] canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
-      const k = Math.min(r.w / 680, r.h / 400);
-      const at = (wx, wy) => ({ x: r.x + (r.w - 680 * k) / 2 + wx * k, y: r.y + (r.h - 400 * k) / 2 + wy * k });
       const before = await status();
-      await b.drag(at(178, 200), at(138, 200));
+      await pull(-40);
       const after = await status();
       if (before === after) throw new Error(`the flick did not register; status stayed "${after}"`);
+    },
+    /**
+     * Lose a whole match on purpose: flick the blue biro off its own side of the desk three times.
+     * Call after press() has reached play. Returns the text of the end card.
+     * There is no helper for winning: a win depends on the physics and cannot be scripted reliably.
+     */
+    async loseMatch() {
+      for (let round = 1; round <= 3; round++) {
+        await pull(130);
+        await card(30);
+        if (round < 3) await this.press(1);
+      }
+      return b.ev(`document.querySelector('[data-game] [class*="overlay"]').innerText`);
     },
     saved: (key) => b.ev(`JSON.parse(localStorage.getItem(${JSON.stringify(key)}))`),
     save: (key, value) => b.ev(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(value))})`),
