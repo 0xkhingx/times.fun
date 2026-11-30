@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec, streakBrag } from './logic';
+import { MAX_SPEED, SURFACES, T, flick, friction, isNewBest, offTable, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec, streakBrag } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -102,4 +102,12 @@ test('a match left unfinished counts as a loss; one never started does not', () 
 test('finishing a match closes it', () => {
   expect(nextStreak({ now: 1, best: 1, open: true }, true)).toEqual({ now: 2, best: 2 });
   expect(nextStreak({ now: 1, best: 1, open: true }, false)).toEqual({ now: 0, best: 1 });
+});
+
+test('a win that beats the record is a new best; anything else is not', () => {
+  const win = (s: { now: number; best: number }) => isNewBest(s, nextStreak(s, true));
+  expect(win({ now: 2, best: 2 })).toBe(true);
+  expect(win({ now: 1, best: 5 })).toBe(false);
+  const losing = { now: 5, best: 5 };
+  expect(isNewBest(losing, nextStreak(losing, false))).toBe(false);
 });
