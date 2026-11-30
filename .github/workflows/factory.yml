@@ -1,0 +1,58 @@
+# The factory's first job: label one of your own tickets "ready-for-agent" and an agent builds it and opens a PR.
+# It never merges. You decide.
+name: Factory
+
+on:
+  issues:
+    types: [labeled]
+
+# one ticket at a time
+concurrency:
+  group: factory
+  cancel-in-progress: false
+
+jobs:
+  build-ticket:
+    # This repo is public and a ticket's text becomes the agent's instructions,
+    # so only run for tickets the owner wrote and the owner labelled.
+    if: >-
+      github.event.label.name == 'ready-for-agent' &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # set one of these two repo secrets
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_args: >-
+            --max-turns 80
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(gh:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(sleep:*)"
+          prompt: |
+            You are the factory for this repository. Build ticket #${{ github.event.issue.number }} and open a pull request. Never merge anything and never push to main.
+
+            1. Read AGENTS.md and follow its rules. Read the ticket with `gh issue view ${{ github.event.issue.number }}`. The ticket says what to deliver; AGENTS.md says how to work.
+            2. If the ticket has no acceptance criteria, or you cannot tell what done means, do not guess: go to "Stop for help".
+            3. Create the branch `factory/issue-${{ github.event.issue.number }}` and implement only what the ticket asks.
+            4. Run every command under "Verify before opening a PR" in AGENTS.md. Then check each acceptance criterion one by one, including one edge or failure case. You get 3 attempts to make the checks pass. After the third failure, go to "Stop for help".
+            5. Commit, push, and open a PR with `gh pr create`. The description must start with `Closes #${{ github.event.issue.number }}`, then list every acceptance criterion as a checkbox, ticked only if you verified it, with how you verified it. Say plainly what you did not verify.
+            6. Wait for the Qodo review: check `gh pr view --json comments` every 60 seconds for up to 8 minutes for a comment titled "Code Review by Qodo". For each finding, read the code and decide whether it is real. Fix the real ones, rerun the checks from step 4, push, and reply on the PR saying what you fixed and what you declined and why. Do this once. If no review arrives, say so on the PR.
+            7. Comment on the ticket with: the PR link, the checks you ran and their results, the Qodo findings and what you did about each, how many attempts you needed, and anything that still needs a human.
+
+            Stop for help: push whatever you have to the branch, comment on the ticket explaining exactly where you got stuck and what you tried, run `gh issue edit ${{ github.event.issue.number }} --add-label needs-human --remove-label ready-for-agent`, and end.
