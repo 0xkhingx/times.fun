@@ -122,10 +122,12 @@ export function checklist() {
      * calls `read` until it gives `want` or `seconds` run out, then records what it last saw.
      */
     async eventually(name, read, want, seconds = 5) {
-      let got = await read();
+      // a read can throw while the page is still reloading: that is "not yet", not a failure
+      const tryRead = () => read().catch((e) => `read failed: ${e.message}`);
+      let got = await tryRead();
       for (let i = 0; i < seconds * 4 && JSON.stringify(got) !== JSON.stringify(want); i++) {
         await sleep(250);
-        got = await read();
+        got = await tryRead();
       }
       api.check(name, got, want);
     },
