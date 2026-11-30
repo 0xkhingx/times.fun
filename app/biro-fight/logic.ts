@@ -163,3 +163,6 @@ export const settleStreak = (s: Streak): Streak => (s.open ? nextStreak(s, false
 
 /** Did this match beat the player's record? A first win beats nothing, so it does not count. */
 export const isNewBest = (before: Streak, after: Streak) => before.best > 0 && after.best > before.best;
+
+/** The streak sentence shown on the start and end cards. Empty for a player who has never won. */
+export const streakLine = (s: Streak) => (s.best > 0 ? `Win streak: ${s.now}. Best: ${s.best}.` : '');
