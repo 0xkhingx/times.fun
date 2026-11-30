@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShareButton } from '@/components/ShareButton';
 import { drawPen } from './draw';
 import type { Game } from './engine';
-import { HOW_TO, INITIAL_UI, SURFACES, TYPES, spec, statBars } from './logic';
+import { HOW_TO, INITIAL_UI, STREAK_KEY, SURFACES, TYPES, parseStreak, spec, statBars, streakBrag } from './logic';
 import type { Choice, PenTypeId, SurfaceId, Ui } from './logic';
 import s from './biro.module.css';
 
@@ -75,6 +75,14 @@ function DeskPicker({ surface, set }: { surface: SurfaceId; set: (id: SurfaceId)
       <p className={s.desc}>{SURFACES[surface].desc}</p>
     </>
   );
+}
+
+function shareText() {
+  try {
+    return streakBrag(parseStreak(localStorage.getItem(STREAK_KEY)));
+  } catch (err) {
+    console.warn('biro-fight: streak not read', err);
+  }
 }
 
 export default function BiroFight({ fontClass }: { fontClass: string }) {
@@ -158,7 +166,7 @@ export default function BiroFight({ fontClass }: { fontClass: string }) {
         <p className={s.status} aria-live="polite">
           {ui.status}
         </p>
-        <ShareButton title="Biro Fight" className={s.link} />
+        <ShareButton title="Biro Fight" text={shareText} className={s.link} />
       </div>
 
       <dialog ref={help} className={s.help}>

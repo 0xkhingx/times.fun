@@ -155,5 +155,8 @@ export function parseStreak(raw: string | null): Streak {
   return { now: 0, best: 0 };
 }
 
+/** What the Share button says for a player with a streak; nothing extra for one without. */
+export const streakBrag = (s: Streak) => (s.best > 0 ? `My best win streak in Biro Fight is ${s.best}. Can you beat it?` : undefined);
+
 /** A match the player started and then left counts as a loss. */
 export const settleStreak = (s: Streak): Streak => (s.open ? nextStreak(s, false) : s);
