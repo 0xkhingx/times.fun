@@ -134,7 +134,8 @@ export const INITIAL_UI: Ui = {
   overlay: { kind: 'card', title: 'Ready to fight?', text: HOW_TO, button: 'Start' },
 };
 
-export type Streak = { now: number; best: number };
+// `open` is set once the player has flicked in a match that has not finished yet.
+export type Streak = { now: number; best: number; open?: boolean };
 export const STREAK_KEY = 'biro-fight-streak';
 
 /** Matches won in a row against the computer. A loss ends the run but keeps the best. */
@@ -147,9 +148,12 @@ export function nextStreak(s: Streak, won: boolean): Streak {
 export function parseStreak(raw: string | null): Streak {
   try {
     const v = JSON.parse(raw ?? '');
-    if (Number.isInteger(v.now) && Number.isInteger(v.best) && v.now >= 0 && v.best >= v.now) return { now: v.now, best: v.best };
+    if (Number.isInteger(v.now) && Number.isInteger(v.best) && v.now >= 0 && v.best >= v.now) return { now: v.now, best: v.best, ...(v.open === true && { open: true }) };
   } catch {
     // not JSON
   }
   return { now: 0, best: 0 };
 }
+
+/** A match the player started and then left counts as a loss. */
+export const settleStreak = (s: Streak): Streak => (s.open ? nextStreak(s, false) : s);

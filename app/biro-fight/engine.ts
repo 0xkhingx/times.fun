@@ -2,7 +2,8 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { drawPen, rr } from './draw';
-import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, STREAK_KEY, WIN, clamp, flick, friction, nextStreak, offTable, powerFor, parseStreak, roundWinner, slow, spec } from './logic';
+import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, STREAK_KEY, WIN, clamp, flick, friction, nextStreak, offTable, powerFor, parseStreak, roundWinner, settleStreak, slow, spec } from './logic';
+import type { Streak } from './logic';
 import type { Choice, Mode, Overlay, PenSpec, PenTypeId, SurfaceId, Ui } from './logic';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -122,11 +123,24 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   const along = (pos: Vec, angle: number, d: number) => ({ x: pos.x + Math.cos(angle) * d, y: pos.y + Math.sin(angle) * d });
   const grabPoint = (p: Pen, s: number) => along(p.body.position, p.body.angle, s - p.sp.com);
 
+  /** Change the saved streak. Storage can be blocked (private mode) or full: play on without a streak. */
+  function streak(update: (s: Streak) => Streak): Streak | null {
+    try {
+      const st = update(parseStreak(localStorage.getItem(STREAK_KEY)));
+      localStorage.setItem(STREAK_KEY, JSON.stringify(st));
+      return st;
+    } catch (err) {
+      console.warn('biro-fight: streak not saved', err);
+      return null;
+    }
+  }
+
   function shoot(i: number, s: number, dx: number, dy: number, power: number) {
     const p = pens[i];
     const f = flick(p.body.angle, s - p.sp.com, dx, dy, power, p.sp);
     Body.setVelocity(p.body, { x: f.vx, y: f.vy });
     Body.setAngularVelocity(p.body, f.spin);
+    if (mode === 'cpu' && i === 0) streak((st) => ({ ...st, open: true }));
     shooter = i;
     phase = 'moving';
     settle = 0;
@@ -251,14 +265,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       title = mode === 'cpu' ? (winner === 0 ? 'Champion of the class!' : 'The computer wins.') : `${name(winner)} is the champion!`;
       text = `Final score ${scores[0]}–${scores[1]}.`;
       if (mode === 'cpu') {
-        try {
-          const st = nextStreak(parseStreak(localStorage.getItem(STREAK_KEY)), winner === 0);
-          localStorage.setItem(STREAK_KEY, JSON.stringify(st));
-          if (st.best > 0) text += ` Win streak: ${st.now}. Best: ${st.best}.`;
-        } catch (err) {
-          // storage blocked (private mode) or full: play on without a streak
-          console.warn('biro-fight: streak not saved', err);
-        }
+        const st = streak((was) => nextStreak(was, winner === 0));
+        if (st && st.best > 0) text += ` Win streak: ${st.now}. Best: ${st.best}.`;
       }
     }
     ui();
@@ -478,6 +486,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   pens = [makePen(0, T.x + T.w * 0.22, H / 2, -Math.PI / 2 - 0.2), makePen(1, T.x + T.w * 0.78, H / 2 + 10, Math.PI / 2 + 0.25)];
   Composite.add(engine.world, pens.map((p) => p.body));
   choices = [{ type: 'hexy', cap: true }, { type: 'hexy', cap: true }];
+  streak(settleStreak); // a match left open by a reload or a closed tab
   ui();
   raf = requestAnimationFrame(frame);
 
@@ -502,6 +511,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       }
     },
     setMode(m: Mode) {
+      streak(settleStreak); // switching away mid-match is leaving it
       mode = m;
       scores = [0, 0];
       starter = 0;
