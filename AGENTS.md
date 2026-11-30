@@ -29,6 +29,10 @@ Then open the game you changed at 360x640 (a small Android phone) and play it on
 - `lib/site.ts`: site name, URLs and the list of games.
 - `components/`: pieces shared by more than one game.
 
+## Deploys
+
+`main` deploys to the live site on every push. Do not set `ready: true` on a game in `lib/site.ts`, and do not change the site name anywhere but `lib/site.ts`, unless the task says so. A half-finished game on the homepage is worse than a short list.
+
 ## Rules
 
 ### 1. The Plain English Rule
@@ -55,8 +59,3 @@ Then open the game you changed at 360x640 (a small Android phone) and play it on
 **Where:** every `catch`, and every use of browser storage.
 **Rule:** a failure in something optional (saving a streak, sharing) must not stop the game, but it must leave a trace: `console.warn` with what failed. An empty `catch` needs a comment saying why nothing is worth logging.
 **Why:** the first reviewed PR swallowed a storage error in an empty `catch`. The streak would have vanished for some players with nothing to explain it.
-
-### 6. The Off Until Ready Rule
-**Where:** the `ready` flag on each game in `lib/site.ts`.
-**Rule:** do not set `ready: true` on a game, and do not change the site name anywhere but `lib/site.ts`, unless the task says so.
-**Why:** `main` deploys to the live site on every push. A half-finished game on the homepage is worse than a short list.
