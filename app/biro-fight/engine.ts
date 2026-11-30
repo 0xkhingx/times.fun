@@ -135,12 +135,28 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     }
   }
 
+  // While a match is open this tab holds a lock, so another tab can tell a match in play from one that was left.
+  const LOCK = 'biro-fight-match';
+  let release: (() => void) | null = null;
+  function hold() {
+    if (release || !navigator.locks) return;
+    const done = new Promise<void>((r) => (release = r));
+    navigator.locks.request(LOCK, () => done);
+  }
+  function letGo() {
+    release?.();
+    release = null;
+  }
+
   function shoot(i: number, s: number, dx: number, dy: number, power: number) {
     const p = pens[i];
     const f = flick(p.body.angle, s - p.sp.com, dx, dy, power, p.sp);
     Body.setVelocity(p.body, { x: f.vx, y: f.vy });
     Body.setAngularVelocity(p.body, f.spin);
-    if (mode === 'cpu' && i === 0) streak((st) => ({ ...st, open: true }));
+    if (mode === 'cpu' && i === 0) {
+      hold();
+      streak((st) => ({ ...st, open: true }));
+    }
     shooter = i;
     phase = 'moving';
     settle = 0;
@@ -266,6 +282,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       text = `Final score ${scores[0]}–${scores[1]}.`;
       if (mode === 'cpu') {
         const st = streak((was) => nextStreak(was, winner === 0));
+        letGo();
         if (st && st.best > 0) text += ` Win streak: ${st.now}. Best: ${st.best}.`;
       }
     }
@@ -486,7 +503,10 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   pens = [makePen(0, T.x + T.w * 0.22, H / 2, -Math.PI / 2 - 0.2), makePen(1, T.x + T.w * 0.78, H / 2 + 10, Math.PI / 2 + 0.25)];
   Composite.add(engine.world, pens.map((p) => p.body));
   choices = [{ type: 'hexy', cap: true }, { type: 'hexy', cap: true }];
-  streak(settleStreak); // a match left open by a reload or a closed tab
+  // A match left open by a reload or a closed tab counts as a loss. Waiting for the lock means a match
+  // still being played in another tab is left alone until it ends.
+  if (navigator.locks) navigator.locks.request(LOCK, () => void streak(settleStreak));
+  else streak(settleStreak);
   ui();
   raf = requestAnimationFrame(frame);
 
@@ -512,6 +532,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     },
     setMode(m: Mode) {
       streak(settleStreak); // switching away mid-match is leaving it
+      letGo();
       mode = m;
       scores = [0, 0];
       starter = 0;
@@ -531,6 +552,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     },
     destroy() {
       dead = true;
+      letGo();
       cancelAnimationFrame(raf);
       ro.disconnect();
       dark.removeEventListener('change', readColors);
