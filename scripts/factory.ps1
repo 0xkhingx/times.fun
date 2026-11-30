@@ -66,8 +66,14 @@ Stop for help: push whatever you have to the branch, comment on the ticket expla
 
 $tools = 'Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(gh:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(sleep:*)'
 $never = 'Bash(gh pr merge:*),Bash(gh repo:*),Bash(gh secret:*),Bash(gh auth:*),Bash(gh api:*),Bash(git push --force:*),Bash(git push -f:*)'
-$p = Start-Process claude -ArgumentList "-p --max-turns $MaxTurns --allowedTools `"$tools`" --disallowedTools `"$never`"" `
-  -RedirectStandardInput $prompt -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
+# npm installs claude as a .cmd shim, which Start-Process cannot run directly; go through cmd.exe.
+try {
+  $p = Start-Process cmd.exe -ArgumentList "/d /c claude -p --max-turns $MaxTurns --allowedTools `"$tools`" --disallowedTools `"$never`"" `
+    -RedirectStandardInput $prompt -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru -ErrorAction Stop
+} catch {
+  Stop-ForHelp "Claude Code could not be started: $($_.Exception.Message)"
+  return
+}
 if (-not $p.WaitForExit($TimeoutMinutes * 60000)) {
   taskkill /PID $p.Id /T /F | Out-Null
   Stop-ForHelp "It ran past $TimeoutMinutes minutes and was stopped."
