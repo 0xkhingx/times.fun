@@ -508,12 +508,15 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   // A match left open by a reload or a closed tab counts as a loss. Waiting for the lock means a match
   // still being played in another tab is left alone until it ends.
   // Once that is settled, the start card shows the streak, if the card is still up.
+  // The streak is earned against the computer, so the card only shows it in that mode.
+  let introLine = '';
+  const introCard = (): Overlay => ({ kind: 'card', title: 'Ready to fight?', text: mode === 'cpu' && introLine ? `${HOW_TO} ${introLine}` : HOW_TO, button: 'Start' });
   function greet() {
     if (dead) return;
     const st = streak(settleStreak);
-    const line = st ? streakLine(st) : '';
-    if (!line || phase !== 'intro') return;
-    overlay = { kind: 'card', title: 'Ready to fight?', text: `${HOW_TO} ${line}`, button: 'Start' };
+    introLine = st ? streakLine(st) : '';
+    if (phase !== 'intro') return;
+    overlay = introCard();
     emit();
   }
   if (navigator.locks) navigator.locks.request(LOCK, greet);
@@ -547,7 +550,10 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       mode = m;
       scores = [0, 0];
       starter = 0;
-      if (phase === 'intro') return ui();
+      if (phase === 'intro') {
+        overlay = introCard();
+        return ui();
+      }
       showDesk();
     },
     /** The desk shows through behind the card, so the choice previews live. */
