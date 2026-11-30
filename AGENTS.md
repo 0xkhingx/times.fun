@@ -33,6 +33,10 @@ Then open the game you changed at 360x640 (a small Android phone) and play it on
 
 `main` deploys to the live site on every push. Do not set `ready: true` on a game in `lib/site.ts`, and do not change the site name anywhere but `lib/site.ts`, unless the task says so. A half-finished game on the homepage is worse than a short list.
 
+## Commits and pull requests
+
+Do not add AI or tool attribution lines (for example `Co-Authored-By` an AI, or "Generated with ...") to commits, PR descriptions or comments. The history should read as the project's own.
+
 ## Rules
 
 ### 1. The Plain English Rule
@@ -64,3 +68,8 @@ Then open the game you changed at 360x640 (a small Android phone) and play it on
 **Where:** anything saved in the browser: `localStorage`, and any storage added later.
 **Rule:** saved state must still be correct with the game open in two tabs at once. A change that reads saved state and then writes it must say, in the PR description, how it behaves when a second tab is open.
 **Why:** PR #5 nearly shipped a bug: the saved win streak is shared by every tab, so opening the game in a second tab counted the first tab's match as abandoned. Nothing in this file would have warned the agent or the reviewer.
+
+### 7. The Checked Commands Rule
+**Where:** scripts and workflows in `scripts/` and `.github/` that run external commands (`git`, `gh`, `npm`, `claude`).
+**Rule:** after any external command whose failure changes what should happen next, check that it succeeded before going on. Decide on purpose what a failure does: stop, skip this run, or ask for help. This does not mean a check after every command, only after the ones the next step depends on.
+**Why:** the review of PR #9 (the factory script) found three bugs with one cause: the script ran a command and carried on without checking that it worked. A failed claim on a ticket still started work, a failed `git fetch` built on an old `main`, and a crashed agent left its ticket marked in progress.
