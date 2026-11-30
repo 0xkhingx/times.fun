@@ -255,8 +255,9 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
           const st = nextStreak(parseStreak(localStorage.getItem(STREAK_KEY)), winner === 0);
           localStorage.setItem(STREAK_KEY, JSON.stringify(st));
           if (st.best > 0) text += ` Win streak: ${st.now}. Best: ${st.best}.`;
-        } catch {
-          // storage blocked (private mode): play on without a streak
+        } catch (err) {
+          // storage blocked (private mode) or full: play on without a streak
+          console.warn('biro-fight: streak not saved', err);
         }
       }
     }
