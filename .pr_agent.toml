@@ -1,0 +1,16 @@
+# What Qodo's reviewer should know about times.fun. Kept short on purpose: AGENTS.md holds the rules,
+# this holds the product decisions a reviewer cannot see from a diff.
+[review_agent]
+issues_user_guidelines = """
+times.fun is a set of small browser games for players on phones with paid, metered data. There are no accounts and no server: everything a player has (streaks, progress) lives in their browser.
+
+When a change touches scoring, streaks or anything saved in the browser, review it as a game, not only as code: say how a player could cheat or lose progress. Check at least: reloading or closing the tab part-way, the game open in a second tab, storage that is blocked or cleared, and the very first time a player ever plays (no saved data yet).
+
+Respect these product decisions and flag a change that breaks one:
+- Text a player reads is plain English. No Pidgin and no slang, except the entries of the Word of the Day game.
+- No new runtime dependency for something a few lines or the browser can do. Flag any addition to "dependencies" in package.json and any image that is not a small WebP.
+- Game rules live in app/<game>/logic.ts as pure functions with tests. Flag a rule decided inside engine.ts or a component.
+- A game with ready: false in lib/site.ts is switched off on purpose. Flag a change that turns one on unless the ticket asks for it.
+
+Do not suggest adding a backend, accounts, analytics or cross-device sync. Local-only is deliberate.
+"""
