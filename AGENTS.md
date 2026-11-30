@@ -59,3 +59,8 @@ Then open the game you changed at 360x640 (a small Android phone) and play it on
 **Where:** every `catch`, and every use of browser storage.
 **Rule:** a failure in something optional (saving a streak, sharing) must not stop the game, but it must leave a trace: `console.warn` with what failed. An empty `catch` needs a comment saying why nothing is worth logging.
 **Why:** the first reviewed PR swallowed a storage error in an empty `catch`. The streak would have vanished for some players with nothing to explain it.
+
+### 6. The Two Tabs Rule
+**Where:** anything saved in the browser: `localStorage`, and any storage added later.
+**Rule:** saved state must still be correct with the game open in two tabs at once. A change that reads saved state and then writes it must say, in the PR description, how it behaves when a second tab is open.
+**Why:** PR #5 nearly shipped a bug: the saved win streak is shared by every tab, so opening the game in a second tab counted the first tab's match as abandoned. Nothing in this file would have warned the agent or the reviewer.
