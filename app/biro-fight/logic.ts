@@ -133,3 +133,23 @@ export const INITIAL_UI: Ui = {
   status: '',
   overlay: { kind: 'card', title: 'Ready to fight?', text: HOW_TO, button: 'Start' },
 };
+
+export type Streak = { now: number; best: number };
+export const STREAK_KEY = 'biro-fight-streak';
+
+/** Matches won in a row against the computer. A loss ends the run but keeps the best. */
+export function nextStreak(s: Streak, won: boolean): Streak {
+  const now = won ? s.now + 1 : 0;
+  return { now, best: Math.max(s.best, now) };
+}
+
+/** Read a saved streak. Anything missing or malformed counts as no streak. */
+export function parseStreak(raw: string | null): Streak {
+  try {
+    const v = JSON.parse(raw ?? '');
+    if (Number.isInteger(v.now) && Number.isInteger(v.best) && v.now >= 0 && v.best >= v.now) return { now: v.now, best: v.best };
+  } catch {
+    // not JSON
+  }
+  return { now: 0, best: 0 };
+}
