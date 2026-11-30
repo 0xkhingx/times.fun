@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, nextStreak, parseStreak, roundWinner, slow, spec, streakBrag } from './logic';
+import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec, streakBrag } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -88,4 +88,18 @@ test('share text mentions the best streak only when there is one', () => {
   expect(streakBrag({ now: 0, best: 4 })).toBe('My best win streak in Biro Fight is 4. Can you beat it?');
   expect(streakBrag({ now: 1, best: 1 })).toBe('My best win streak in Biro Fight is 1. Can you beat it?');
   expect(streakBrag(parseStreak(null))).toBeUndefined();
+});
+
+test('a match left unfinished counts as a loss; one never started does not', () => {
+  const saved = parseStreak('{"now":3,"best":5,"open":true}');
+  expect(saved.open).toBe(true);
+  expect(settleStreak(saved)).toEqual({ now: 0, best: 5 });
+  const idle = { now: 3, best: 5 };
+  expect(settleStreak(idle)).toBe(idle);
+  expect(parseStreak('{"now":3,"best":5,"open":"yes"}')).toEqual(idle);
+});
+
+test('finishing a match closes it', () => {
+  expect(nextStreak({ now: 1, best: 1, open: true }, true)).toEqual({ now: 2, best: 2 });
+  expect(nextStreak({ now: 1, best: 1, open: true }, false)).toEqual({ now: 0, best: 1 });
 });
