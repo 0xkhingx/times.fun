@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, nextStreak, parseStreak, roundWinner, slow, spec } from './logic';
+import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -82,4 +82,18 @@ test('a bad saved streak counts as none', () => {
   const none = { now: 0, best: 0 };
   for (const raw of [null, '', 'null', 'x', '{"now":-1,"best":2}', '{"now":3,"best":1}', '{"now":"2","best":2}']) expect(parseStreak(raw)).toEqual(none);
   expect(parseStreak('{"now":1,"best":4}')).toEqual({ now: 1, best: 4 });
+});
+
+test('a match left unfinished counts as a loss; one never started does not', () => {
+  const saved = parseStreak('{"now":3,"best":5,"open":true}');
+  expect(saved.open).toBe(true);
+  expect(settleStreak(saved)).toEqual({ now: 0, best: 5 });
+  const idle = { now: 3, best: 5 };
+  expect(settleStreak(idle)).toBe(idle);
+  expect(parseStreak('{"now":3,"best":5,"open":"yes"}')).toEqual(idle);
+});
+
+test('finishing a match closes it', () => {
+  expect(nextStreak({ now: 1, best: 1, open: true }, true)).toEqual({ now: 2, best: 2 });
+  expect(nextStreak({ now: 1, best: 1, open: true }, false)).toEqual({ now: 0, best: 1 });
 });
