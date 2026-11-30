@@ -1,0 +1,60 @@
+# Synthetic monitoring: every half hour, a real browser opens the live site, starts a match and flicks a biro.
+# If that stops working, an issue labelled "monitor-alert" is opened (or commented on) and assigned to the owner.
+name: Monitor
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      break:
+        description: Controlled failure, to test that the alert arrives
+        type: boolean
+        default: false
+  # run the monitor when the monitor itself changes; no alert is sent from a PR
+  pull_request:
+    paths:
+      - scripts/monitor.mjs
+      - .github/workflows/monitor.yml
+      - .claude/skills/browser-check/browser.mjs
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  live-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start a match and flick a biro on the live site
+        env:
+          CHROME_PATH: google-chrome
+          MONITOR_BREAK: ${{ inputs.break && '1' || '' }}
+        run: node scripts/monitor.mjs
+      - name: Keep the failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monitor-failure
+          path: monitor-failure.png
+          if-no-files-found: ignore
+      - name: Alert
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The live-site check failed: $RUN_URL
+
+          Look first at the FAIL or ERROR line in that run's log, then at the latest deploy on Vercel: a failure right after a merge to main points at that merge."
+          n=$(gh issue list -R "$GITHUB_REPOSITORY" --label monitor-alert --state open --limit 1 --json number --jq '.[0].number') || exit 1
+          if [ -n "$n" ]; then
+            gh issue comment "$n" -R "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "Live site check is failing" --label monitor-alert --assignee "$GITHUB_REPOSITORY_OWNER" --body "$body"
+          fi
