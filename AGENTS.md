@@ -20,7 +20,7 @@ npm run lint       # eslint
 npm run build      # next build
 ```
 
-Then open the game you changed at 360x640 (a small Android phone) and play it once.
+Then, if the change touches anything a player sees or anything saved in the browser, check it in a real browser at 360x640 (a small Android phone) with the `browser-check` skill in `.claude/skills/browser-check/`. Unit tests do not replace this.
 
 ## Layout
 
