@@ -161,5 +161,5 @@ export const streakBrag = (s: Streak) => (s.best > 0 ? `My best win streak in Bi
 /** A match the player started and then left counts as a loss. */
 export const settleStreak = (s: Streak): Streak => (s.open ? nextStreak(s, false) : s);
 
-/** Did this match beat the player's record? */
-export const isNewBest = (before: Streak, after: Streak) => after.best > before.best;
+/** Did this match beat the player's record? A first win beats nothing, so it does not count. */
+export const isNewBest = (before: Streak, after: Streak) => before.best > 0 && after.best > before.best;
