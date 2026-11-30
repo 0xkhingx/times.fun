@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, roundWinner, slow, spec } from './logic';
+import { MAX_SPEED, SURFACES, T, flick, friction, offTable, powerFor, nextStreak, parseStreak, roundWinner, slow, spec } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -67,4 +67,19 @@ test('powerFor gives the flick that slides a pen the asked distance', () => {
 
 test('the cover moves the balance point toward the tip', () => {
   expect(spec({ type: 'hexy', cap: true }).com).toBeGreaterThan(spec({ type: 'hexy', cap: false }).com);
+});
+
+test('win streak grows on wins, resets on a loss, keeps the best', () => {
+  let s = parseStreak(null);
+  s = nextStreak(nextStreak(s, true), true);
+  expect(s).toEqual({ now: 2, best: 2 });
+  s = nextStreak(s, false);
+  expect(s).toEqual({ now: 0, best: 2 });
+  expect(nextStreak(s, true)).toEqual({ now: 1, best: 2 });
+});
+
+test('a bad saved streak counts as none', () => {
+  const none = { now: 0, best: 0 };
+  for (const raw of [null, '', 'null', 'x', '{"now":-1,"best":2}', '{"now":3,"best":1}', '{"now":"2","best":2}']) expect(parseStreak(raw)).toEqual(none);
+  expect(parseStreak('{"now":1,"best":4}')).toEqual({ now: 1, best: 4 });
 });

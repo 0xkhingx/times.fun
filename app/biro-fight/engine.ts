@@ -2,7 +2,7 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { drawPen, rr } from './draw';
-import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, WIN, clamp, flick, friction, offTable, powerFor, roundWinner, slow, spec } from './logic';
+import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, STREAK_KEY, WIN, clamp, flick, friction, nextStreak, offTable, powerFor, parseStreak, roundWinner, slow, spec } from './logic';
 import type { Choice, Mode, Overlay, PenSpec, PenTypeId, SurfaceId, Ui } from './logic';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -250,6 +250,15 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       phase = 'matchover';
       title = mode === 'cpu' ? (winner === 0 ? 'Champion of the class!' : 'The computer wins.') : `${name(winner)} is the champion!`;
       text = `Final score ${scores[0]}–${scores[1]}.`;
+      if (mode === 'cpu') {
+        try {
+          const st = nextStreak(parseStreak(localStorage.getItem(STREAK_KEY)), winner === 0);
+          localStorage.setItem(STREAK_KEY, JSON.stringify(st));
+          if (st.best > 0) text += ` Win streak: ${st.now}. Best: ${st.best}.`;
+        } catch {
+          // storage blocked (private mode): play on without a streak
+        }
+      }
     }
     ui();
     later(() => {
