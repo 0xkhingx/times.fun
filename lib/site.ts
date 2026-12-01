@@ -31,6 +31,17 @@ export const GAMES: GameCard[] = [
     ready: true,
   },
   {
+    slug: 'bottle-cap-football',
+    photo: { by: 'Steven Lilley', license: 'CC BY-SA 2.0', href: 'https://commons.wikimedia.org/wiki/File:Ten_bottle_caps.jpg' },
+    title: 'Bottle Cap Football',
+    hook: 'Flick a cap between the other two and into the goal.',
+    bg: '#6b4423',
+    fg: '#f2f0e6',
+    added: '2026-12-01',
+    multiplayer: false,
+    ready: true,
+  },
+  {
     slug: 'find-the-number',
     photo: { by: 'qisur', license: 'CC BY 2.0', href: 'https://www.flickr.com/photos/37657853@N07/4351188236' },
     title: 'Find the Number',
