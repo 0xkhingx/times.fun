@@ -12,8 +12,9 @@ export default function PoliceAndThief() {
   // Each new screen puts the keyboard and screen readers on its main button. `turn` is in the key because two
   // pass screens in a row are different screens to the people playing.
   const key = `${state.screen}-${'round' in state ? state.round : 0}-${'turn' in state ? state.turn : 0}`;
-  // "Hide it" and the next player's "Show my role" sit in the same place, so a double tap on the first would show
-  // the next player's role to the wrong person. The button on a new screen only works after a short pause.
+  // The main button is in the same place on every screen, so a double tap would act on the next screen too: show
+  // the next player's role to the wrong person, hide a role before it was read, or accuse someone before the
+  // Police had chosen. Every button on a new screen only works after a short pause.
   const [armedFor, setArmedFor] = useState('');
   const armed = armedFor === key;
   useEffect(() => {
@@ -72,7 +73,7 @@ export default function PoliceAndThief() {
               {ROLES[state.roles[state.turn]].label}
             </p>
             <p className={s.note}>{ROLES[state.roles[state.turn]].says}</p>
-            <button ref={main} type="button" className={s.go} onClick={() => send({ type: 'hide' })}>
+            <button ref={main} type="button" className={s.go} disabled={!armed} onClick={() => send({ type: 'hide' })}>
               {state.turn + 1 < PLAYERS ? `Hide it and pass to ${state.names[state.turn + 1]}` : 'Hide it'}
             </button>
           </div>
@@ -86,7 +87,7 @@ export default function PoliceAndThief() {
             <p className={s.big}>Who is the Thief?</p>
             <p className={s.note}>{state.names[state.roles.indexOf('police')]}, you get one guess.</p>
             {suspects(state.roles).map((i, k) => (
-              <button key={i} ref={k === 0 ? main : undefined} type="button" className={s.go} onClick={() => send({ type: 'accuse', who: i })}>
+              <button key={i} ref={k === 0 ? main : undefined} type="button" className={s.go} disabled={!armed} onClick={() => send({ type: 'accuse', who: i })}>
                 {state.names[i]}
               </button>
             ))}
@@ -116,7 +117,7 @@ export default function PoliceAndThief() {
                 ))}
               </tbody>
             </table>
-            <button ref={main} type="button" className={s.go} onClick={() => send({ type: 'next', roles: deal(Math.random) })}>
+            <button ref={main} type="button" className={s.go} disabled={!armed} onClick={() => send({ type: 'next', roles: deal(Math.random) })}>
               {state.round < ROUNDS ? 'Next round' : 'See who won'}
             </button>
           </div>
@@ -134,8 +135,11 @@ export default function PoliceAndThief() {
                 </li>
               ))}
             </ol>
-            <button ref={main} type="button" className={s.go} onClick={() => send({ type: 'again' })}>
+            <button ref={main} type="button" className={s.go} disabled={!armed} onClick={() => send({ type: 'again', roles: deal(Math.random) })}>
               Play again
+            </button>
+            <button type="button" className={s.quiet} disabled={!armed} onClick={() => send({ type: 'rename' })}>
+              Change players
             </button>
           </div>
         )}

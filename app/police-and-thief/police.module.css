@@ -93,6 +93,17 @@
   color: var(--go-fg);
   cursor: pointer;
 }
+.quiet {
+  font: inherit;
+  font-weight: 700;
+  min-height: 48px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.quiet:disabled,
 .go:disabled {
   opacity: 0.45;
   cursor: default;

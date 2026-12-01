@@ -68,7 +68,8 @@ export type Action =
   | { type: 'hide' } // and hides it again before passing the phone on
   | { type: 'accuse'; who: number }
   | { type: 'next'; roles: Role[] } // the deal for the next round, used only if there is one
-  | { type: 'again' };
+  | { type: 'again'; roles: Role[] } // a new game with the same players
+  | { type: 'rename' }; // back to the names, to change who is playing
 
 export const INITIAL: State = { screen: 'names', names: ['', '', '', ''] };
 
@@ -99,6 +100,9 @@ export function step(s: State, a: Action): State {
       if (!validDeal(a.roles)) return s;
       return { screen: 'pass', names: s.names, round: s.round + 1, roles: a.roles, totals: s.totals, turn: 0 };
     case 'again':
+      if (s.screen !== 'final' || !validDeal(a.roles)) return s;
+      return { screen: 'pass', names: s.names, round: 1, roles: a.roles, totals: [0, 0, 0, 0], turn: 0 };
+    case 'rename':
       return s.screen === 'final' ? { screen: 'names', names: s.names } : s;
   }
 }

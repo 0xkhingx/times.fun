@@ -14,7 +14,23 @@ const { check, done } = checklist();
 const screen = () => b.ev(`document.querySelector('[data-game]').dataset.screen`);
 const text = () => b.ev(`document.querySelector('[data-game] [class*="sheet"]').innerText.split(/\\s+/).join(' ')`);
 const buttons = () => b.ev(`[...document.querySelectorAll('[data-game] [class*="sheet"] button')].map((x) => x.textContent.trim())`);
-const tap = async (label) => { await b.ev(`[...document.querySelectorAll('[data-game] button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}).click()`); await sleep(250); };
+const find = (label) => `[...document.querySelectorAll('[data-game] button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)})`;
+// buttons on a new screen are dead for a moment (so a double tap cannot act twice): wait until this one is live
+const tap = async (label) => {
+  for (let w = 0; w < 30 && (await b.ev(`(${find(label)})?.disabled !== false`)); w++) await sleep(100);
+  await b.ev(`(${find(label)}).click()`);
+  await sleep(200);
+};
+/**
+ * A double tap: tap the button, and 80 ms later tap whatever button is now in its place, all inside the page so
+ * the timing does not depend on how busy this machine is. Returns the second button, and whether it was live.
+ */
+const doubleTap = async (label) => {
+  for (let w = 0; w < 30 && (await b.ev(`(${find(label)})?.disabled !== false`)); w++) await sleep(100);
+  const second = await b.ev(`(async () => { (${find(label)}).click(); await new Promise((r) => setTimeout(r, 80)); const x = document.querySelector('[data-game] [class*="sheet"] button'); const info = x ? { label: x.textContent.trim(), live: !x.disabled } : null; x?.click(); return info; })()`);
+  await sleep(200);
+  return second;
+};
 const roleOf = (label) => Object.keys(ROLES).find((r) => ROLES[r].label === label);
 
 try {
@@ -43,17 +59,16 @@ try {
       const pass = (await text()).replace(/^Police and Thief /, ''); // the heading itself names two roles
       if ((await screen()) !== 'pass' || (await b.ev(`document.querySelectorAll('[data-game] [data-role]').length`)) !== 0 || Object.values(ROLES).some((r) => pass.includes(r.label))) leaks++;
       if (!pass.includes(`Pass the phone to ${names[i]}`)) wrongScreens++;
-      if (i > 0 && !(await b.ev(`[...document.querySelectorAll('[data-game] button')].find((x) => x.textContent.trim() === 'Show my role').disabled`))) earlyTaps++;
-      // a double tap on "Hide it" must not show the next player's role: the button is dead for a moment
-      await b.ev(`[...document.querySelectorAll('[data-game] button')].find((x) => x.textContent.trim() === 'Show my role').click()`);
-      if ((await screen()) !== 'pass') earlyTaps++;
-      for (let w = 0; w < 20 && (await b.ev(`[...document.querySelectorAll('[data-game] button')].find((x) => x.textContent.trim() === 'Show my role').disabled`)); w++) await sleep(100);
-      await tap('Show my role');
+      // double-tap "Show my role": the second tap lands on "Hide it" and must not hide the role unread
+      if ((await doubleTap('Show my role'))?.live !== false || (await screen()) !== 'role') earlyTaps++;
       const label = await b.ev(`document.querySelector('[data-game] [data-role]')?.textContent.trim()`);
       roles.push(roleOf(label));
       if (!(await text()).includes(`${names[i]}, you are the ${label}`)) wrongScreens++;
       if (round === 1 && i === 0) await b.screenshot('.factory/checks/pat-1-role.png');
-      await tap(i < 3 ? `Hide it and pass to ${names[i + 1]}` : 'Hide it');
+      const hide = i < 3 ? `Hide it and pass to ${names[i + 1]}` : 'Hide it';
+      // double-tap "Hide it": the second tap lands on the next player's "Show my role", or on a suspect's name after
+      // the fourth player. It must not show a role or accuse anybody.
+      if ((await doubleTap(hide))?.live !== false || (await screen()) !== (i < 3 ? 'pass' : 'accuse')) earlyTaps++;
     }
     if (new Set(roles).size !== 4 || roles.some((r) => !r)) badDeals++;
 
@@ -81,7 +96,7 @@ try {
     await tap(round < ROUNDS ? 'Next round' : 'See who won');
   }
   check('no role was ever on screen while the phone changed hands (20 hand-overs)', leaks, 0);
-  check('a tap straight after a hand-over never shows the next role (the button waits a moment)', earlyTaps, 0);
+  check('40 double taps: no role hidden unread, none shown to the wrong player, nobody accused by accident', earlyTaps, 0);
   check('every round dealt each of the four roles exactly once', badDeals, 0);
   check('every screen named the right player and showed the right scores', wrongScreens, 0);
   check('right guesses say Caught! and wrong ones say Wrong.', verdicts, ['Caught!', 'Wrong.', 'Caught!', 'Wrong.', 'Caught!']);
@@ -90,7 +105,15 @@ try {
   check('and lists all four totals', (await b.ev(`[...document.querySelectorAll('[data-game] ol li')].map((l) => Number(l.lastElementChild.textContent))`)).sort((x, y) => y - x), [...totals].sort((x, y) => y - x));
   await b.screenshot('.factory/checks/pat-4-final.png');
   await tap('Play again');
-  check('Play again goes back to the names, still filled in', await b.ev(`[...document.querySelectorAll('[data-game] input')].map((i) => i.value)`), names);
+  check('Play again starts a new game with the same players, at round 1', [await text(), await b.ev(`document.querySelector('[data-game] [aria-live]').textContent`)], ['Police and Thief Pass the phone to Ada Ada, tap when only you can see the screen. Show my role', `Round 1 of ${ROUNDS}`]);
+  // play that game to the end quickly, to reach the other button
+  for (let round = 1; round <= ROUNDS; round++) {
+    for (let i = 0; i < 4; i++) { await tap('Show my role'); await tap(i < 3 ? `Hide it and pass to ${names[i + 1]}` : 'Hide it'); }
+    await tap((await buttons())[0]);
+    await tap(round < ROUNDS ? 'Next round' : 'See who won');
+  }
+  await tap('Change players');
+  check('Change players goes back to the names, still filled in', await b.ev(`[...document.querySelectorAll('[data-game] input')].map((i) => i.value)`), names);
 
   check('still nothing in browser storage', await b.ev('Object.keys(localStorage).length + Object.keys(sessionStorage).length'), 0);
   check('no console warnings or errors', b.warnings, []);

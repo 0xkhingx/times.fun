@@ -91,7 +91,8 @@ test('a tap that does not belong to the screen changes nothing', () => {
   const reveal = step(accuse, { type: 'accuse', who: 2 });
   expect(step(reveal, { type: 'accuse', who: 3 })).toBe(reveal); // a round is scored once
   expect(step(INITIAL, { type: 'start', names: NAMES, roles: ['judge', 'judge', 'thief', 'citizen'] })).toBe(INITIAL);
-  expect(step(INITIAL, { type: 'again' })).toBe(INITIAL);
+  expect(step(INITIAL, { type: 'again', roles: DEAL })).toBe(INITIAL);
+  expect(step(pass, { type: 'rename' })).toBe(pass); // only from the final screen
 });
 
 test('the accusation scores the round and adds it to the totals', () => {
@@ -101,7 +102,7 @@ test('the accusation scores the round and adds it to the totals', () => {
   expect(escaped).toMatchObject({ screen: 'reveal', accused: 3, points: [100, 0, 80, 50], totals: [100, 0, 80, 50] });
 });
 
-test('a game is five rounds, then the final screen, and Play again keeps the names', () => {
+test('a game is five rounds, then the final screen; Play again starts a new game with the same players', () => {
   let s = started();
   for (let round = 1; round <= ROUNDS; round++) {
     expect(s).toMatchObject({ screen: 'pass', round, turn: 0 });
@@ -110,7 +111,11 @@ test('a game is five rounds, then the final screen, and Play again keeps the nam
     s = step(s, { type: 'next', roles: DEAL });
   }
   expect(s).toEqual({ screen: 'final', names: NAMES, totals: [500, 400, 0, 250] });
-  expect(step(s, { type: 'again' })).toEqual({ screen: 'names', names: NAMES });
+  const fresh: Role[] = ['citizen', 'thief', 'police', 'judge'];
+  expect(step(s, { type: 'again', roles: fresh })).toEqual({ screen: 'pass', names: NAMES, round: 1, roles: fresh, totals: [0, 0, 0, 0], turn: 0 });
+  expect(step(s, { type: 'again', roles: ['judge', 'judge', 'thief', 'citizen'] })).toBe(s);
+  // or go back to the names to change who is playing
+  expect(step(s, { type: 'rename' })).toEqual({ screen: 'names', names: NAMES });
 });
 
 test('the next round needs a proper deal, except after the last round', () => {
