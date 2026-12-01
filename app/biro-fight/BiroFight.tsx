@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShareButton } from '@/components/ShareButton';
 import { drawPen } from './draw';
 import type { Game } from './engine';
-import { HOW_TO, INITIAL_UI, STREAK_KEY, STREAK_RULE, SURFACES, TYPES, parseStreak, spec, statBars, streakBrag } from './logic';
+import { HOW_TO, INITIAL_UI, STREAK_KEY, STREAK_RULE, SURFACES, TYPES, WIN_LABEL, WIN_RULE, parseStreak, spec, statBars, streakBrag } from './logic';
 import type { Choice, PenTypeId, SurfaceId, Ui } from './logic';
 import s from './biro.module.css';
 
@@ -133,7 +133,7 @@ export default function BiroFight({ fontClass }: { fontClass: string }) {
             <span className={s.nm}>{ui.names[0]}</span>
             <b>{ui.scores[0]}</b>
           </div>
-          <span className={s.to}>first to 3</span>
+          <span className={s.to}>{WIN_LABEL}</span>
           <div className={`${s.side} ${ui.active === 1 ? s.on : ''}`}>
             <b>{ui.scores[1]}</b>
             <span className={s.nm}>{ui.names[1]}</span>
@@ -172,7 +172,7 @@ export default function BiroFight({ fontClass }: { fontClass: string }) {
       <dialog ref={help} className={s.help}>
         <h2>How to play</h2>
         <p>
-          {HOW_TO} First to 3 rounds wins. {STREAK_RULE}
+          {HOW_TO} {WIN_RULE} {STREAK_RULE}
         </p>
         <form method="dialog">
           <button className={s.go}>Got it</button>

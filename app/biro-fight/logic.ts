@@ -128,6 +128,10 @@ export const HOW_TO =
 // Shown only in the How to play dialog. The start card stays short, so this is not part of HOW_TO.
 export const STREAK_RULE = 'Against the computer, wins in a row build your streak, and leaving a match counts as a loss.';
 
+// The two places a player reads the match length. Built from WIN so they cannot drift from the rule.
+export const WIN_RULE = `First to ${WIN} rounds wins.`;
+export const WIN_LABEL = `first to ${WIN}`;
+
 export const INITIAL_UI: Ui = {
   mode: 'cpu',
   names: ['You', 'Computer'],
