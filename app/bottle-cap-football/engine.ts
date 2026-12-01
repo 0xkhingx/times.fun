@@ -259,10 +259,13 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(p.end.x, p.end.y); ctx.stroke();
-    ctx.setLineDash([4, 4]);
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(p.end.x, p.end.y, R, 0, 6.28); ctx.stroke();
-    ctx.setLineDash([]);
+    if (!p.off) {
+      // only where it would really come to rest: a cap that leaves the desk has no resting place to show
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p.end.x, p.end.y, R, 0, 6.28); ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.globalAlpha = 1;
   }
 

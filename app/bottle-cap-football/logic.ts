@@ -107,17 +107,26 @@ export function gapTo(from: Vec, to: Vec, c: Vec) {
 }
 
 /**
- * Where a flick of `cap` at velocity `v` would end if nothing got in its way, and whether the rules would count it:
- * `clean` means it passes between the other two and touches neither. Used to draw the aiming guide.
+ * Where a flick of `cap` at velocity `v` would end if nothing got in its way, and whether the rules would count it.
+ * `end` is where the cap stops, or the point where it leaves the desk. `clean` means it passes between the other
+ * two, touches neither, and then either stays on the desk or goes into the goal `player` attacks; `goal` is that
+ * second case. Used to draw the aiming guide, so it must never promise more than `result` would give.
  */
-export function preview(caps: Vec[], cap: number, v: Vec, player: number): { end: Vec; clean: boolean; goal: boolean } {
+export function preview(caps: Vec[], cap: number, v: Vec, player: number): { end: Vec; clean: boolean; goal: boolean; off: boolean } {
   const from = caps[cap], speed = Math.hypot(v.x, v.y);
-  if (speed === 0) return { end: from, clean: false, goal: false };
-  const d = reach(speed);
-  const end = { x: from.x + (v.x / speed) * d, y: from.y + (v.y / speed) * d };
+  if (speed === 0) return { end: from, clean: false, goal: false, off: false };
+  const d = reach(speed), ux = v.x / speed, uy = v.y / speed;
+  // walk the run in small steps to find where, if anywhere, the cap leaves the desk
+  let end = { x: from.x + ux * d, y: from.y + uy * d }, exit: ReturnType<typeof left> = null;
+  for (let s = 2; s <= d; s += 2) {
+    const p = { x: from.x + ux * s, y: from.y + uy * s };
+    exit = left(p);
+    if (exit !== null) { end = p; break; }
+  }
   const [a, b] = caps.filter((_, i) => i !== cap);
-  const clean = passedBetween([from, end], a, b) && gapTo(from, end, a) >= R * 2 && gapTo(from, end, b) >= R * 2;
-  return { end, clean, goal: clean && left(end) === player };
+  const through = passedBetween([from, end], a, b) && gapTo(from, end, a) >= R * 2 && gapTo(from, end, b) >= R * 2;
+  const goal = through && exit === player;
+  return { end, clean: through && (exit === null || goal), goal, off: exit !== null };
 }
 
 export type Plan = { cap: number; v: Vec; end: Vec; goal: boolean };

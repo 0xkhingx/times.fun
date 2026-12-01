@@ -178,9 +178,32 @@ test('the aiming guide says where a flick stops and whether it would count', () 
   // backwards
   expect(preview(caps, 0, { x: -12, y: 0 }, 0).clean).toBe(false);
   // no flick at all
-  expect(preview(caps, 0, { x: 0, y: 0 }, 0)).toEqual({ end: caps[0], clean: false, goal: false });
+  expect(preview(caps, 0, { x: 0, y: 0 }, 0)).toEqual({ end: caps[0], clean: false, goal: false, off: false });
   // a clean flick that ends in the goal being attacked is a goal; the same flick is not one for the other side
   const near = [{ x: 500, y: 200 }, { x: 560, y: 150 }, { x: 560, y: 250 }];
   expect(preview(near, 0, { x: MAX_SPEED, y: 0 }, 0)).toMatchObject({ clean: true, goal: true });
   expect(preview(near, 0, { x: MAX_SPEED, y: 0 }, 1).goal).toBe(false);
+  // and for the side that does not attack that goal it is just a cap going off the desk: not clean
+  expect(preview(near, 0, { x: MAX_SPEED, y: 0 }, 1)).toMatchObject({ clean: false, off: true });
+});
+
+test('the aiming guide never calls a flick good when the cap would leave the desk outside the goal', () => {
+  // through the gap, but angled so that it crosses the end line above the post
+  const caps = [{ x: 500, y: 120 }, { x: 540, y: 70 }, { x: 540, y: 150 }];
+  const p = preview(caps, 0, { x: MAX_SPEED, y: -4 }, 0);
+  expect(p.off).toBe(true);
+  expect(p.goal).toBe(false);
+  expect(p.clean).toBe(false);
+  // the guide stops at the edge of the desk, not somewhere beyond it
+  expect(p.end.x).toBeLessThan(T.x + T.w + 3);
+  // a flick the guide calls good is one the rules would not punish, for many angles and strengths
+  const start = kickoff(0);
+  for (let a = -1.2; a <= 1.2; a += 0.05)
+    for (const sp of [6, 10, 14, 18, 22, MAX_SPEED]) {
+      const v = { x: Math.cos(a) * sp, y: Math.sin(a) * sp };
+      const g = preview(start, 0, v, 0);
+      if (!g.clean) continue;
+      const f: Flick = { shooter: 0, passed: true, touched: false, exit: g.off ? left({ x: g.end.x + v.x, y: g.end.y + v.y }) : null, othersOff: false };
+      expect(result(f)).not.toBe('lose');
+    }
 });
