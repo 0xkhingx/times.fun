@@ -1,0 +1,138 @@
+import { expect, test } from 'vitest';
+import { AI_AIM_ERROR, DECEL, GOAL, H, MAX_PULL, MAX_SPEED, R, T, WIN, WIN_LABEL, WIN_RULE, aiFlick, gapTo, goalLine, kickoff, launch, left, passedBetween, plans, reach, reason, result, segmentsCross, speedFor } from './logic';
+import type { Flick } from './logic';
+
+const a = { x: 300, y: 150 };
+const b = { x: 300, y: 250 };
+
+test('a path passes between two caps only if it crosses the line joining them', () => {
+  expect(passedBetween([{ x: 200, y: 200 }, { x: 260, y: 200 }, { x: 340, y: 200 }], a, b)).toBe(true);
+  // stops short of the gap
+  expect(passedBetween([{ x: 200, y: 200 }, { x: 290, y: 200 }], a, b)).toBe(false);
+  // goes round the outside
+  expect(passedBetween([{ x: 200, y: 100 }, { x: 400, y: 100 }], a, b)).toBe(false);
+  // runs along the line through both caps without crossing between them
+  expect(passedBetween([{ x: 300, y: 50 }, { x: 300, y: 120 }], a, b)).toBe(false);
+  expect(passedBetween([{ x: 200, y: 200 }], a, b)).toBe(false);
+});
+
+test('touching the end of a segment is not crossing it', () => {
+  expect(segmentsCross({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: -5 }, { x: 10, y: 5 })).toBe(false);
+  expect(segmentsCross({ x: 0, y: 0 }, { x: 11, y: 0 }, { x: 10, y: -5 }, { x: 10, y: 5 })).toBe(true);
+});
+
+test('a cap leaves through a goal, or just goes out', () => {
+  expect(left({ x: 300, y: 200 })).toBe(null);
+  expect(left({ x: T.x + T.w + 1, y: H / 2 })).toBe(0); // the goal player 0 attacks
+  expect(left({ x: T.x - 1, y: H / 2 })).toBe(1);
+  expect(left({ x: T.x + T.w + 1, y: H / 2 - GOAL / 2 - 1 })).toBe('out'); // past the post
+  expect(left({ x: 300, y: T.y - 1 })).toBe('out');
+  expect(left({ x: 300, y: T.y + T.h + 1 })).toBe('out');
+  expect(goalLine(0)).toBe(T.x + T.w);
+  expect(goalLine(1)).toBe(T.x);
+});
+
+test('only a clean flick through the gap scores or keeps possession', () => {
+  const clean: Flick = { shooter: 0, passed: true, touched: false, exit: null, othersOff: false };
+  expect(result(clean)).toBe('keep');
+  expect(result({ ...clean, exit: 0 })).toBe('goal');
+  expect(result({ ...clean, shooter: 1, exit: 1 })).toBe('goal');
+  // into your own goal, or off the side: no goal, and you lose it
+  expect(result({ ...clean, exit: 1 })).toBe('lose');
+  expect(result({ ...clean, exit: 'out' })).toBe('lose');
+  // in the goal but not through the gap, or after touching a cap: no goal
+  expect(result({ ...clean, exit: 0, passed: false })).toBe('lose');
+  expect(result({ ...clean, exit: 0, touched: true })).toBe('lose');
+  expect(result({ ...clean, passed: false })).toBe('lose');
+  expect(result({ ...clean, othersOff: true })).toBe('lose');
+});
+
+test('the status line says why possession was lost', () => {
+  const f: Flick = { shooter: 0, passed: true, touched: false, exit: 'out', othersOff: false };
+  expect(reason(f)).toBe('The cap went off the desk.');
+  expect(reason({ ...f, passed: false })).toBe('The cap did not pass between the other two.');
+  expect(reason({ ...f, touched: true, passed: false })).toBe('The cap touched another cap.');
+});
+
+test('a flick flies the opposite way to the pull and tops out at a full pull', () => {
+  expect(launch({ x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+  const full = launch({ x: -MAX_PULL, y: 0 });
+  expect(full.x).toBeCloseTo(MAX_SPEED);
+  expect(full.y).toBeCloseTo(0);
+  expect(launch({ x: -MAX_PULL * 3, y: 0 }).x).toBeCloseTo(MAX_SPEED);
+  expect(launch({ x: -MAX_PULL / 2, y: 0 }).x).toBeCloseTo(MAX_SPEED / 2);
+  expect(launch({ x: 0, y: 40 }).y).toBeLessThan(0);
+});
+
+test('reach and speedFor agree with the friction', () => {
+  expect(reach(speedFor(120))).toBeCloseTo(120);
+  expect(speedFor(1e6)).toBe(MAX_SPEED);
+  expect(reach(MAX_SPEED)).toBeCloseTo((MAX_SPEED * MAX_SPEED) / (2 * DECEL));
+});
+
+test('kick-off puts three separate caps on the desk at the right end, with a gap a cap fits through', () => {
+  for (const player of [0, 1]) {
+    const caps = kickoff(player);
+    expect(caps).toHaveLength(3);
+    for (const c of caps) expect(left(c)).toBe(null);
+    const [back, up, down] = caps;
+    // the back cap is the furthest from the goal being attacked
+    expect(Math.abs(back.x - goalLine(player))).toBeGreaterThan(Math.abs(up.x - goalLine(player)));
+    expect(Math.hypot(up.x - down.x, up.y - down.y)).toBeGreaterThan(R * 4);
+  }
+});
+
+test('gapTo is the nearest a straight run comes to a point', () => {
+  expect(gapTo({ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 50, y: 30 })).toBeCloseTo(30);
+  expect(gapTo({ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 130, y: 40 })).toBeCloseTo(50); // past the end
+});
+
+test('every plan obeys the rules: through the gap, touching nothing, ending on the desk or in the right goal', () => {
+  for (const player of [0, 1]) {
+    const caps = kickoff(player);
+    const all = plans(caps, player);
+    expect(all.length).toBeGreaterThan(0);
+    for (const p of all) {
+      const [a, b] = caps.filter((_, i) => i !== p.cap);
+      expect(passedBetween([caps[p.cap], p.end], a, b)).toBe(true);
+      expect(gapTo(caps[p.cap], p.end, a)).toBeGreaterThan(R * 2);
+      expect(gapTo(caps[p.cap], p.end, b)).toBeGreaterThan(R * 2);
+      expect(left(p.end)).toBe(p.goal ? player : null);
+      expect(Math.hypot(p.v.x, p.v.y)).toBeLessThanOrEqual(MAX_SPEED + 1e-9);
+    }
+  }
+});
+
+test('with perfect aim the computer scores from kick-off in a few flicks, at either end', () => {
+  for (const player of [0, 1]) {
+    let caps = kickoff(player);
+    let scored = false, flicks = 0;
+    while (!scored && flicks < 8) {
+      flicks++;
+      const { cap, v } = aiFlick(caps, player, 0);
+      const speed = Math.hypot(v.x, v.y);
+      const d = reach(speed);
+      const end = { x: caps[cap].x + (v.x / speed) * d, y: caps[cap].y + (v.y / speed) * d };
+      const [a, b] = caps.filter((_, i) => i !== cap);
+      const f: Flick = { shooter: player, passed: passedBetween([caps[cap], end], a, b), touched: gapTo(caps[cap], end, a) < R * 2 || gapTo(caps[cap], end, b) < R * 2, exit: left(end), othersOff: false };
+      const r = result(f);
+      expect(r).not.toBe('lose');
+      scored = r === 'goal';
+      caps = caps.map((c, i) => (i === cap ? end : c));
+    }
+    expect(scored).toBe(true);
+  }
+});
+
+test('the wobble turns the aim of the computer without changing how hard it flicks', () => {
+  const caps = kickoff(0);
+  const straight = aiFlick(caps, 0, 0), off = aiFlick(caps, 0, 1);
+  expect(off.cap).toBe(straight.cap);
+  expect(Math.hypot(off.v.x, off.v.y)).toBeCloseTo(Math.hypot(straight.v.x, straight.v.y));
+  expect(Math.atan2(off.v.y, off.v.x) - Math.atan2(straight.v.y, straight.v.x)).toBeCloseTo(AI_AIM_ERROR);
+});
+
+test('the texts that tell the player the match length say the number in WIN', () => {
+  expect(WIN_RULE).toBe(`First to ${WIN} goals wins.`);
+  expect(WIN_LABEL).toBe(`first to ${WIN}`);
+});

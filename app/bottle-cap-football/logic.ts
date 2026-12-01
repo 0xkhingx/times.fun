@@ -1,0 +1,197 @@
+// Pure rules and tuning for Bottle Cap Football. No DOM, no physics engine.
+
+export type Vec = { x: number; y: number };
+
+// The desk lies on its side, like Biro Fight's. Player 0 attacks the right-hand goal, player 1 the left.
+export const W = 680;
+export const H = 400;
+export const T = { x: 50, y: 24, w: 580, h: 352 }; // the desk
+export const R = 17; // a cap's radius
+export const GOAL = 130; // how wide each goal mouth is
+export const WIN = 3;
+export const MAX_PULL = 110;
+export const MAX_SPEED = 24; // px per frame at a full pull: enough to cross two thirds of the desk
+// How far off the computer's aim can be, in radians either way. At 0.1 it turns about a third of its possessions
+// into goals (measured over 4000 simulated kick-offs); at 0.05 it was over half, which a person cannot keep up with.
+export const AI_AIM_ERROR = 0.1;
+export const DECEL = 0.75; // a sliding cap loses this much speed every frame, then stops dead
+
+export type Mode = 'cpu' | '2p';
+
+const goalTop = H / 2 - GOAL / 2;
+const goalBottom = H / 2 + GOAL / 2;
+/** The x of the goal line that `player` attacks. */
+export const goalLine = (player: number) => (player === 0 ? T.x + T.w : T.x);
+
+/** Where the three caps start when `player` kicks off: a triangle at their own end, pointing at the goal they attack. */
+export function kickoff(player: number): Vec[] {
+  const dir = player === 0 ? 1 : -1;
+  const back = player === 0 ? T.x + 95 : T.x + T.w - 95;
+  return [
+    { x: back, y: H / 2 },
+    { x: back + dir * 75, y: H / 2 - 50 },
+    { x: back + dir * 75, y: H / 2 + 50 },
+  ];
+}
+
+const cross = (o: Vec, a: Vec, b: Vec) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+/** Do the segments p1-p2 and a-b properly cross? Touching at an end does not count. */
+export function segmentsCross(p1: Vec, p2: Vec, a: Vec, b: Vec) {
+  const d1 = cross(a, b, p1), d2 = cross(a, b, p2), d3 = cross(p1, p2, a), d4 = cross(p1, p2, b);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+/** Did a cap that travelled along `path` pass between the caps at `a` and `b`? */
+export function passedBetween(path: Vec[], a: Vec, b: Vec) {
+  for (let i = 1; i < path.length; i++) if (segmentsCross(path[i - 1], path[i], a, b)) return true;
+  return false;
+}
+
+/**
+ * Where a cap at `p` has left the desk: 0 or 1 for the goal that player attacks, 'out' for anywhere else,
+ * null if it is still on the desk. A cap is off once its centre is past the edge.
+ */
+export function left(p: Vec): 0 | 1 | 'out' | null {
+  const inMouth = p.y > goalTop && p.y < goalBottom;
+  if (p.x > T.x + T.w) return inMouth ? 0 : 'out';
+  if (p.x < T.x) return inMouth ? 1 : 'out';
+  if (p.y < T.y || p.y > T.y + T.h) return 'out';
+  return null;
+}
+
+export type Flick = {
+  shooter: number;
+  passed: boolean; // went between the other two caps
+  touched: boolean; // hit another cap
+  exit: 0 | 1 | 'out' | null; // where the flicked cap left the desk, if it did
+  othersOff: boolean; // another cap was knocked off the desk
+};
+export type Result = 'goal' | 'keep' | 'lose';
+
+/** What a finished flick means for the shooter. Only a clean flick through the gap can score or keep possession. */
+export function result(f: Flick): Result {
+  if (f.touched || f.othersOff || !f.passed) return 'lose';
+  if (f.exit === f.shooter) return 'goal';
+  return f.exit === null ? 'keep' : 'lose';
+}
+
+/** Why possession was lost, for the status line. */
+export function reason(f: Flick): string {
+  if (f.touched || f.othersOff) return 'The cap touched another cap.';
+  if (!f.passed) return 'The cap did not pass between the other two.';
+  return 'The cap went off the desk.';
+}
+
+export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+/** Velocity for a flick: the cap flies the opposite way to the pull, faster the further you pulled. */
+export function launch(pull: Vec): Vec {
+  const len = Math.hypot(pull.x, pull.y);
+  if (len === 0) return { x: 0, y: 0 };
+  const speed = (Math.min(len, MAX_PULL) / MAX_PULL) * MAX_SPEED;
+  return { x: (-pull.x / len) * speed, y: (-pull.y / len) * speed };
+}
+
+/** How far a cap slides before friction stops it, from speed `v`: v² = 2·a·d. */
+export const reach = (v: number) => (v * v) / (2 * DECEL);
+/** The speed needed to slide `dist`. */
+export const speedFor = (dist: number) => Math.min(MAX_SPEED, Math.sqrt(2 * DECEL * dist));
+
+/** How close the straight run from `from` to `to` comes to the point `c`. */
+export function gapTo(from: Vec, to: Vec, c: Vec) {
+  const dx = to.x - from.x, dy = to.y - from.y, len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : clamp(((c.x - from.x) * dx + (c.y - from.y) * dy) / len2, 0, 1);
+  return Math.hypot(c.x - (from.x + dx * t), c.y - (from.y + dy * t));
+}
+
+export type Plan = { cap: number; v: Vec; end: Vec; goal: boolean };
+
+/**
+ * Every flick `player` could make that the rules would allow, assuming caps slide in straight lines:
+ * through the gap between the other two, touching neither, and ending on the desk or in the goal they attack.
+ */
+export function plans(caps: Vec[], player: number): Plan[] {
+  const gx = goalLine(player);
+  const far = reach(MAX_SPEED);
+  const out: Plan[] = [];
+  caps.forEach((from, cap) => {
+    const [a, b] = caps.filter((_, i) => i !== cap);
+    for (let t = 0.2; t <= 0.81; t += 0.1) {
+      const gate = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      const toGate = Math.hypot(gate.x - from.x, gate.y - from.y);
+      if (toGate < 1) continue;
+      const d = { x: (gate.x - from.x) / toGate, y: (gate.y - from.y) / toGate };
+      for (const extra of [R * 2.5, 70, 130, 200, far]) {
+        const dist = Math.min(toGate + extra, far);
+        if (dist <= toGate) continue; // cannot reach the gap
+        const end = { x: from.x + d.x * dist, y: from.y + d.y * dist };
+        if (gapTo(from, end, a) < R * 2 + 3 || gapTo(from, end, b) < R * 2 + 3) continue; // would touch
+        const v = { x: d.x * speedFor(dist), y: d.y * speedFor(dist) };
+        const where = left(end);
+        if (where === null) {
+          out.push({ cap, v, end, goal: false });
+        } else if (where === player && d.x !== 0) {
+          // only a goal if it crosses the goal line inside the posts, with room for the cap
+          const y = from.y + (d.y / d.x) * (gx - from.x);
+          if (Math.abs(y - H / 2) < GOAL / 2 - R) out.push({ cap, v, end, goal: true });
+        }
+      }
+    }
+  });
+  return out;
+}
+
+/**
+ * The computer's flick for `player`: score if it can; otherwise the allowed flick that gets the caps nearest
+ * the goal, preferring one that sets up a goal next. `wobble` (-1..1) is how far off its aim is.
+ * With no allowed flick it tries the middle of a gap anyway, and will probably lose possession.
+ */
+export function aiFlick(caps: Vec[], player: number, wobble: number): { cap: number; v: Vec } {
+  const gx = goalLine(player);
+  const worth = (p: Plan) => {
+    if (p.goal) return 1e6;
+    const next = caps.map((c, i) => (i === p.cap ? p.end : c));
+    const setsUpGoal = plans(next, player).some((n) => n.goal);
+    return Math.abs(caps[p.cap].x - gx) - Math.abs(p.end.x - gx) + (setsUpGoal ? 500 : 0);
+  };
+  let best: Plan | null = null, bestWorth = -Infinity;
+  for (const p of plans(caps, player)) {
+    const w = worth(p);
+    if (w > bestWorth) { best = p; bestWorth = w; }
+  }
+  if (!best) {
+    const [a, b] = [caps[1], caps[2]];
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const len = Math.hypot(mid.x - caps[0].x, mid.y - caps[0].y) || 1;
+    const sp = speedFor(len + R * 4);
+    best = { cap: 0, v: { x: ((mid.x - caps[0].x) / len) * sp, y: ((mid.y - caps[0].y) / len) * sp }, end: mid, goal: false };
+  }
+  const turn = wobble * AI_AIM_ERROR;
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  return { cap: best.cap, v: { x: best.v.x * cos - best.v.y * sin, y: best.v.x * sin + best.v.y * cos } };
+}
+
+export type Overlay = null | { title: string; text: string; button: string };
+export type Ui = {
+  mode: Mode;
+  names: [string, string];
+  scores: [number, number];
+  active: number | null;
+  status: string;
+  overlay: Overlay;
+};
+
+export const HOW_TO =
+  'Drag back from a cap and let go to flick it. It must pass between the other two caps without touching them. Keep going until you flick one into the goal. Miss the gap, touch a cap or leave the desk, and the other player takes over.';
+export const WIN_RULE = `First to ${WIN} goals wins.`;
+export const WIN_LABEL = `first to ${WIN}`;
+
+export const INITIAL_UI: Ui = {
+  mode: 'cpu',
+  names: ['You', 'Computer'],
+  scores: [0, 0],
+  active: null,
+  status: '',
+  overlay: { title: 'Kick off?', text: HOW_TO, button: 'Start' },
+};
