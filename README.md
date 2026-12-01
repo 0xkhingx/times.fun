@@ -19,7 +19,9 @@ npm run dev
 
 Open http://localhost:5195/biro-fight.
 
-`.env.example` lists optional settings (the site's public address, a contact link). The site runs without them.
+- **Port 5195 already in use?** Run `npx next dev -p 5196` (or any free port) instead and open that port.
+- **`git status` shows `AGENTS.md` changed after `npm run dev`.** That is Next.js, not you: its dev server appends a block of its own to that file. Undo it with `git checkout AGENTS.md` before you commit.
+- `.env.example` lists optional settings: the site's public address, a contact link, and Firebase keys for two multiplayer games that are not built yet. Nothing reads the Firebase keys today. The site runs with no `.env` file at all.
 
 ## Check your work
 
@@ -32,7 +34,7 @@ npm run lint       # eslint
 npm run build      # next build
 ```
 
-If you changed anything a player sees or does, or anything saved in the browser, also check it in a real browser at phone size. There is a skill for that in `.claude/skills/browser-check/` (read its `SKILL.md`). It needs Google Chrome. On Windows it finds Chrome by itself; anywhere else set `CHROME_PATH`, for example `CHROME_PATH=google-chrome` on Linux.
+If you changed anything a player sees or does, or anything saved in the browser, also check it in a real browser at phone size. There is a skill for that in `.claude/skills/browser-check/`. Its `SKILL.md` has the full steps; in short, you start a dev server on port 5196, write a short check script that uses the helpers in `browser.mjs`, and run it with Node. It needs Google Chrome. On Windows it looks in `C:\Program Files\Google\Chrome\Application`; if your Chrome is anywhere else, or you are not on Windows, set `CHROME_PATH` (for example `CHROME_PATH=google-chrome` on Linux).
 
 ## Where things are
 
@@ -65,7 +67,7 @@ flowchart LR
 ```
 
 1. **A ticket.** A GitHub issue with acceptance criteria that can each be checked.
-2. **A label.** The repository owner adds `ready-for-agent`. Only issues the owner wrote are ever built, because the ticket text becomes the agent's instructions and this repository is public.
+2. **A label.** You add `ready-for-agent`. Only issues written by the GitHub account that is logged in on the factory PC are ever built, because the ticket text becomes the agent's instructions and this repository is public.
 3. **The trigger.** A scheduled task runs `scripts/factory.ps1` every 10 minutes. It takes one labelled ticket, swaps the label to `agent-working`, makes a fresh working copy on `factory/issue-N`, runs `npm ci`, and starts Claude Code without a person present.
 4. **The build.** The agent reads the ticket and `AGENTS.md`, implements, and runs the checks. It gets three attempts.
 5. **The pull request.** It lists every acceptance criterion with how it was verified, and what was not verified.
@@ -81,13 +83,16 @@ The site runs anywhere. The factory's trigger is a Windows PowerShell script, be
 | Needs | Why | How to check |
 | --- | --- | --- |
 | Windows 10 or 11 with PowerShell 5.1 | The trigger uses Task Scheduler | `$PSVersionTable.PSVersion` |
+| PowerShell allowed to run local scripts | The trigger is a `.ps1` file | `Get-ExecutionPolicy` says `RemoteSigned`, `Unrestricted` or `Bypass`. If not: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22+ | Working copies and the checks | `git --version`, `node --version` |
 | [GitHub CLI](https://cli.github.com), logged in with write access to your copy of this repo | Reads tickets, opens pull requests | `gh auth status` |
-| [Claude Code](https://claude.com/claude-code), logged in | The agent that does the building | `claude --version` |
-| The [Qodo](https://www.qodo.ai) GitHub app installed on your copy of the repo | The review step | A "Code Review by Qodo" comment appears on a pull request |
-| Google Chrome | The browser check | It is installed in `C:\Program Files\Google\Chrome\Application` |
+| [Claude Code](https://claude.com/claude-code), logged in, with `claude` on your PATH | The agent that does the building | `claude --version` |
+| The [Qodo](https://www.qodo.ai) GitHub app installed on your copy of the repo | The review step | It is listed at https://github.com/settings/installations with your repo selected. The real proof comes later: a "Code Review by Qodo" comment on a pull request |
+| Google Chrome | The browser check | It is installed in `C:\Program Files\Google\Chrome\Application`, or `CHROME_PATH` points at it |
 
-Then, in a **separate clone** kept only for the factory (it makes its working copies inside that folder, so do not use the folder you work in):
+First you need your own copy of the repository: fork it on GitHub, and in the fork's Settings turn **Issues** on (forks have them off by default). Keep the default branch named `main`.
+
+Then, in a **separate clone** of your fork kept only for the factory (it makes its working copies inside that folder, so do not use the folder you work in). Leave this clone on `main`; the script updates it before every run.
 
 ```
 git clone https://github.com/<you>/times.fun.git times.fun-factory
@@ -98,7 +103,7 @@ gh label create needs-human --description "The factory got stuck"
 .\scripts\factory.ps1 -Install
 ```
 
-That registers a scheduled task named `times.fun factory`. To use it: write an issue with acceptance criteria and add the label `ready-for-agent`. Within 10 minutes the label changes to `agent-working`, and 10 to 20 minutes later there is a pull request and a report on the ticket.
+That registers a scheduled task named `times.fun factory`. To use it: write an issue with acceptance criteria and add the label `ready-for-agent`. Within 10 minutes the label changes to `agent-working`. A small ticket takes 10 to 20 minutes to become a pull request and a report on the ticket; a run is stopped at 40 minutes.
 
 - Run one pass by hand, without waiting for the schedule: `.\scripts\factory.ps1`
 - Remove the scheduled task: `.\scripts\factory.ps1 -Remove`
@@ -108,7 +113,8 @@ That registers a scheduled task named `times.fun factory`. To use it: write an i
 
 - **It only runs while the PC is on and you are logged in.** A sleeping PC builds nothing; a missed run starts when it wakes.
 - **It uses your own logins.** The agent runs as you, with your GitHub and Claude sessions. The script blocks the obvious dangerous commands (merging, force-pushing, changing repo settings), but that is not a hard wall. The real protection is that it only builds tickets you wrote yourself.
-- **Memory.** A run needs roughly 2 GB free: the agent, a dev server and Chrome for the browser check.
+- **Memory and disk.** A run needs roughly 2 GB of free memory (the agent, a dev server and Chrome for the browser check; an estimate, not measured) and installs the project's dependencies afresh for each ticket, about 3 minutes and a few hundred megabytes, removed after a run that reported back.
+- **Network.** If the PC is offline when the task fires, that run does nothing and says nothing; the next one tries again.
 - **Not on Windows?** `.github/workflows/factory.yml` is the same idea as a GitHub Action triggered by the label. It needs an `ANTHROPIC_API_KEY` repository secret and is switched off in this repository, so it has never been run end to end.
 
 ## Optional: review before you commit
