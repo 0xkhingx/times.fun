@@ -125,6 +125,9 @@ export type Ui = {
 export const HOW_TO =
   'Drag back from your biro and let go to flick it. Knock the other biro off the desk. If yours falls, you lose the round, even if theirs falls too.';
 
+// Shown only in the How to play dialog. The start card stays short, so this is not part of HOW_TO.
+export const STREAK_RULE = 'Against the computer, wins in a row build your streak, and leaving a match counts as a loss.';
+
 export const INITIAL_UI: Ui = {
   mode: 'cpu',
   names: ['You', 'Computer'],
