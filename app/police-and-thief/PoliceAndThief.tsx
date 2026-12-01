@@ -86,7 +86,7 @@ export default function PoliceAndThief() {
             <p className={s.big}>Who is the Thief?</p>
             <p className={s.note}>{state.names[state.roles.indexOf('police')]}, you get one guess.</p>
             {suspects(state.roles).map((i, k) => (
-              <button key={i} ref={k === 0 ? main : undefined} type="button" className={s.go} onClick={() => send({ type: 'accuse', who: i })}>
+              <button key={i} ref={k === 0 ? main : undefined} type="button" className={s.go} disabled={!armed} onClick={() => send({ type: 'accuse', who: i })}>
                 {state.names[i]}
               </button>
             ))}

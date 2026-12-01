@@ -62,6 +62,7 @@ try {
     if (round === 1) {
       check('after the fourth player, the Judge and the Police are named', (await text()).startsWith(`Police and Thief The Judge is ${names[at('judge')]}. The Police is ${names[at('police')]}. Who is the Thief? ${names[at('police')]}, you get one guess.`), true);
       check('and the Police is offered exactly the other two players', (await buttons()).sort(), [names[at('thief')], names[at('citizen')]].sort());
+      check('the accusation buttons wait a moment too (a double tap on Hide it cannot score)', await b.ev(`[...document.querySelectorAll('[data-game] [class*="sheet"] button')].every((x) => x.disabled)`), true);
       await b.screenshot('.factory/checks/pat-2-accuse.png');
     }
     // catch the Thief in odd rounds, accuse the Citizen in even ones
