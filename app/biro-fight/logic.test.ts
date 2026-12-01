@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_SPEED, SURFACES, T, flick, friction, isNewBest, offTable, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec, streakBrag, streakLine } from './logic';
+import { MAX_SPEED, SURFACES, T, WIN, WIN_LABEL, WIN_RULE, flick, friction, isNewBest, offTable, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec, streakBrag, streakLine } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -119,4 +119,12 @@ test('the streak line is empty until the player has won once', () => {
   expect(streakLine({ now: 0, best: 0 })).toBe('');
   expect(streakLine({ now: 3, best: 5 })).toBe('Win streak: 3. Best: 5.');
   expect(streakLine({ now: 0, best: 5 })).toBe('Win streak: 0. Best: 5.');
+});
+
+test('the texts that tell the player the match length say the number in WIN', () => {
+  // The only number in each text is WIN, and the words around it are fixed.
+  expect(WIN_RULE.match(/\d+/g)).toEqual([String(WIN)]);
+  expect(WIN_LABEL.match(/\d+/g)).toEqual([String(WIN)]);
+  expect(WIN_RULE.replace(/\d+/, 'N')).toBe('First to N rounds wins.');
+  expect(WIN_LABEL.replace(/\d+/, 'N')).toBe('first to N');
 });
