@@ -302,3 +302,40 @@ test('slideTime is longer for a slower flick over the same distance', () => {
   expect(slideTime(14, 100)).toBeGreaterThan(slideTime(20, 100));
   expect(slideTime(20, 0)).toBeCloseTo(0);
 });
+
+test('the fine search finds flicks the quick one misses, and never fewer', () => {
+  for (const player of [0, 1]) {
+    const caps = kickoff(player);
+    expect(plans(caps, player, undefined, true).length).toBeGreaterThan(plans(caps, player).length);
+  }
+  // a narrow gap off to one side: a cap fits through with a few pixels to spare
+  const tight: Vec[] = [{ x: 300, y: 200 }, { x: 380, y: 160 }, { x: 380, y: 160 + R * 4 + 9 }];
+  expect(stuck(tight, 0)).toBe(false);
+});
+
+test('the computer keeps its flicks out of the goalkeepers\u2019 strips, all the way along', () => {
+  const period = LEVELS.normal.keeper;
+  const seen = { now: [keeper(0, 0, period), keeper(1, 0, period)], at: (ms: number) => keeper(0, ms, period) };
+  // caps close to the goal player 0 attacks, so many flicks end or pass near the keeper
+  const caps: Vec[] = [{ x: 520, y: 300 }, { x: 570, y: 250 }, { x: 570, y: 340 }];
+  for (const p of plans(caps, 0, seen)) {
+    if (p.goal) continue;
+    const from = caps[p.cap], len = Math.hypot(p.end.x - from.x, p.end.y - from.y);
+    for (let s = 0; s <= len; s += 3) {
+      const at = { x: from.x + ((p.end.x - from.x) / len) * s, y: from.y + ((p.end.y - from.y) / len) * s };
+      const inStrip = Math.abs(at.x - seen.now[0].x) < R * 2 + 3 && Math.abs(at.y - H / 2) < GOAL / 2 + R;
+      expect(inStrip).toBe(false);
+    }
+  }
+});
+
+test('a shot is judged where it meets the goalkeeper, along its slanted path', () => {
+  // a slanted shot: the keeper is asked about the moment the cap reaches it, which is later than for a straight one
+  const caps: Vec[] = [{ x: 470, y: 120 }, { x: 540, y: 110 }, { x: 540, y: 200 }];
+  const asked: number[] = [];
+  const far: Vec = { x: goalLine(0) - R - 3, y: -999 };
+  plans(caps, 0, { now: [far, far], at: (ms) => (asked.push(ms), far) });
+  expect(asked.length).toBeGreaterThan(0);
+  // the times asked about cover the approach to the keeper, not a single instant
+  expect(Math.max(...asked) - Math.min(...asked)).toBeGreaterThan(0);
+});

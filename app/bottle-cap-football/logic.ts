@@ -163,18 +163,25 @@ export type Keepers = { now: Vec[]; at: (msAhead: number) => Vec };
 /** How long, in ms, a cap flicked at `speed` takes to slide `dist`. Speeds are per frame at 60 frames a second. */
 export const slideTime = (speed: number, dist: number) => ((speed - Math.sqrt(Math.max(0, speed * speed - 2 * DECEL * dist))) / DECEL) * (1000 / 60);
 
-export function plans(caps: Vec[], player: number, keepers?: Keepers): Plan[] {
+/** Is `p` in the strip a goalkeeper slides along, or near enough to touch a keeper in it? */
+const inKeeperStrip = (p: Vec, k: Vec) => Math.abs(p.x - k.x) < R * 2 + 3 && Math.abs(p.y - H / 2) < GOAL / 2 + R;
+
+/**
+ * `fine` searches many more directions and strengths. The computer does not need it; `stuck` does, so that a
+ * position is only called unplayable after a thorough look.
+ */
+export function plans(caps: Vec[], player: number, keepers?: Keepers, fine = false): Plan[] {
   const gx = goalLine(player);
   const far = reach(MAX_SPEED);
   const out: Plan[] = [];
   caps.forEach((from, cap) => {
     const [a, b] = caps.filter((_, i) => i !== cap);
-    for (let t = 0.2; t <= 0.81; t += 0.1) {
+    for (let t = fine ? 0.1 : 0.2; t <= (fine ? 0.91 : 0.81); t += fine ? 0.04 : 0.1) {
       const gate = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
       const toGate = Math.hypot(gate.x - from.x, gate.y - from.y);
       if (toGate < 1) continue;
       const d = { x: (gate.x - from.x) / toGate, y: (gate.y - from.y) / toGate };
-      for (const extra of [R * 2.5, 70, 130, 200, far]) {
+      for (const extra of fine ? [R * 2.2, 40, 55, 70, 100, 130, 165, 200, 250, far] : [R * 2.5, 70, 130, 200, far]) {
         const dist = Math.min(toGate + extra, far);
         if (dist <= toGate) continue; // cannot reach the gap
         const end = { x: from.x + d.x * dist, y: from.y + d.y * dist };
@@ -182,17 +189,32 @@ export function plans(caps: Vec[], player: number, keepers?: Keepers): Plan[] {
         const v = { x: d.x * speedFor(dist), y: d.y * speedFor(dist) };
         const where = left(end);
         if (where === null) {
-          // a cap that stays on the desk must also stop clear of the strip the goalkeepers slide along
-          if (keepers && keepers.now.some((k) => Math.abs(end.x - k.x) < R * 2 + 3 && Math.abs(end.y - H / 2) < GOAL / 2 + R)) continue;
+          // a cap that stays on the desk must keep clear of the strips the goalkeepers slide along for its whole
+          // run, not only where it stops: a keeper could be anywhere in its strip by the time the cap gets there
+          if (keepers) {
+            let near = false;
+            for (let step = 0; step <= dist && !near; step += 6) near = keepers.now.some((k) => inKeeperStrip({ x: from.x + d.x * step, y: from.y + d.y * step }, k));
+            if (near || keepers.now.some((k) => inKeeperStrip(end, k))) continue;
+          }
           out.push({ cap, v, end, goal: false });
         } else if (where === player && d.x !== 0) {
           // only a goal if it crosses the goal line inside the posts, with room for the cap
           const y = from.y + (d.y / d.x) * (gx - from.x);
           if (Math.abs(y - H / 2) >= GOAL / 2 - R) continue;
           if (keepers) {
-            // where will the goalkeeper be when the cap gets there?
-            const k = keepers.at(slideTime(speedFor(dist), Math.abs(gx - from.x)));
-            if (Math.abs(y - k.y) < R * 2 + 6) continue;
+            // Where will the goalkeeper be when the cap reaches it? The keeper stands just inside the line, so
+            // judge the meeting there, along the cap's real (slanted) path, and for as long as the two could overlap.
+            const kx = keepers.now[player].x;
+            const along = (x: number) => Math.abs(x - from.x) / Math.abs(d.x);
+            const yAt = (x: number) => from.y + (d.y / d.x) * (x - from.x);
+            const sp = speedFor(dist);
+            const dir = Math.sign(d.x);
+            let hit = false;
+            for (const x of [kx - dir * R * 2, kx - dir * R, kx, kx + dir * R]) {
+              const k = keepers.at(slideTime(sp, along(x)));
+              if (Math.hypot(x - k.x, yAt(x) - k.y) < R * 2 + 5) hit = true;
+            }
+            if (hit) continue;
           }
           out.push({ cap, v, end, goal: true });
         }
@@ -278,8 +300,12 @@ export function restack(caps: (Vec | null)[]): Vec[] {
   });
 }
 
-/** Is there no flick the rules would allow from here? Then the player kicks off afresh instead of being stuck. */
-export const stuck = (caps: Vec[], player: number) => plans(caps, player).length === 0;
+/**
+ * Is there no flick the rules would allow from here? Then the player kicks off afresh instead of being stuck.
+ * It looks with the fine search, but it is still a search over sampled directions and strengths, not a proof:
+ * a position with only a hair's-width flick left can be called stuck. A kick-off is a fair thing to get instead.
+ */
+export const stuck = (caps: Vec[], player: number) => plans(caps, player, undefined, true).length === 0;
 
 /** The card shown after a goal: who scored and who kicks off, or who won the match. */
 export function goalCard(mode: Mode, scorer: number, scores: [number, number], over: boolean): NonNullable<Overlay> {
