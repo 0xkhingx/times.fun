@@ -5,7 +5,7 @@ A site of small Nigerian childhood games that run in the browser, built for phon
 ## Setup
 
 ```
-npm install
+npm ci
 npm run dev        # http://localhost:5195
 ```
 
