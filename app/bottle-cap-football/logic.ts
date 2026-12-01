@@ -182,6 +182,33 @@ export type Ui = {
   overlay: Overlay;
 };
 
+/** The names shown for the two sides in each mode. */
+export const names = (mode: Mode): [string, string] => (mode === 'cpu' ? ['You', 'Computer'] : ['Blue', 'Red']);
+
+/**
+ * What a finished flick does to the match: the score, who plays next, and whether the match is over.
+ * A flick that keeps possession leaves the shooter in play; anything else hands over to the other side,
+ * and after a goal that is the side that conceded.
+ */
+export function afterFlick(scores: [number, number], f: Flick): { result: Result; scores: [number, number]; next: number; over: boolean } {
+  const r = result(f);
+  if (r !== 'goal') return { result: r, scores, next: r === 'keep' ? f.shooter : 1 - f.shooter, over: false };
+  const now: [number, number] = [scores[0], scores[1]];
+  now[f.shooter]++;
+  return { result: r, scores: now, next: 1 - f.shooter, over: now[f.shooter] >= WIN };
+}
+
+/** The card shown after a goal: who scored and who kicks off, or who won the match. */
+export function goalCard(mode: Mode, scorer: number, scores: [number, number], over: boolean): NonNullable<Overlay> {
+  const n = names(mode), score = `${scores[0]}–${scores[1]}`, next = 1 - scorer;
+  if (over) return { title: mode === 'cpu' ? (scorer === 0 ? 'You win!' : 'The computer wins.') : `${n[scorer]} wins!`, text: `Final score ${score}.`, button: 'Play again' };
+  return {
+    title: mode === 'cpu' ? (scorer === 0 ? 'Goal!' : 'The computer scores.') : `${n[scorer]} scores!`,
+    text: `${score}. ${mode === 'cpu' && next === 0 ? 'You kick' : `${mode === 'cpu' ? 'The computer' : n[next]} kicks`} off.`,
+    button: 'Kick off',
+  };
+}
+
 export const HOW_TO =
   'Drag back from a cap and let go to flick it. It must pass between the other two caps without touching them. Keep going until you flick one into the goal. Miss the gap, touch a cap or leave the desk, and the other player takes over.';
 export const WIN_RULE = `First to ${WIN} goals wins.`;

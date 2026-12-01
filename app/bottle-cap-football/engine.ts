@@ -2,7 +2,7 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { rr } from '../biro-fight/draw';
-import { DECEL, GOAL, H, HOW_TO, MAX_PULL, R, T, W, WIN, aiFlick, kickoff, launch, left, passedBetween, reason, result } from './logic';
+import { DECEL, GOAL, H, HOW_TO, MAX_PULL, R, T, W, afterFlick, aiFlick, goalCard, kickoff, launch, left, names, passedBetween, reason } from './logic';
 import type { Flick, Mode, Overlay, Ui, Vec } from './logic';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -49,7 +49,12 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       // no vibration on this device: nothing to do
     }
   };
-  const later = (fn: () => void, ms: number) => setTimeout(() => !dead && fn(), ms);
+  // A timer set in one match must not fire into the next: starting a match bumps `match`, and stale timers see that.
+  let match = 0;
+  const later = (fn: () => void, ms: number) => {
+    const mine = match;
+    setTimeout(() => !dead && mine === match && fn(), ms);
+  };
 
   const engine = Engine.create();
   engine.gravity.x = 0;
@@ -70,7 +75,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   let cardAction: 'start' | 'next' = 'start';
 
   const isCpu = (i: number) => mode === 'cpu' && i === 1;
-  const name = (i: number) => (mode === 'cpu' ? (i === 0 ? 'You' : 'Computer') : i === 0 ? 'Blue' : 'Red');
+  const name = (i: number) => names(mode)[i];
   const turnLine = () => (mode === 'cpu' ? (turn === 0 ? 'Your turn. Flick a cap between the other two.' : 'Computer is aiming…') : `${name(turn)}’s turn. Flick a cap between the other two.`);
   const pos = (i: number): Vec => ({ x: caps[i].body.position.x, y: caps[i].body.position.y });
 
@@ -158,10 +163,11 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   /** Everything has stopped: ask the rules what the flick meant. */
   function resolve() {
     const f = shot!;
-    const r = result(f);
-    if (r === 'keep') return aim('Through the gap.');
-    if (r === 'lose') {
-      turn = 1 - f.shooter;
+    const now = afterFlick(scores, f);
+    scores = now.scores;
+    turn = now.next;
+    if (now.result === 'keep') return aim('Through the gap.');
+    if (now.result === 'lose') {
       phase = 'wait';
       say(reason(f));
       // a moment to see what went wrong, then the other player kicks off
@@ -170,18 +176,9 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
         aim(reason(f));
       }, 900);
     }
-    scores[f.shooter]++;
-    turn = 1 - f.shooter;
     phase = 'card';
-    const over = scores[f.shooter] >= WIN;
-    const score = `${scores[0]}–${scores[1]}`;
-    if (over) {
-      overlay = { title: mode === 'cpu' ? (f.shooter === 0 ? 'You win!' : 'The computer wins.') : `${name(f.shooter)} wins!`, text: `Final score ${score}.`, button: 'Play again' };
-      cardAction = 'start';
-    } else {
-      overlay = { title: mode === 'cpu' ? (f.shooter === 0 ? 'Goal!' : 'The computer scores.') : `${name(f.shooter)} scores!`, text: `${score}. ${mode === 'cpu' && turn === 0 ? 'You kick' : `${name(turn)} kicks`} off.`, button: 'Kick off' };
-      cardAction = 'next';
-    }
+    overlay = goalCard(mode, f.shooter, scores, now.over);
+    cardAction = now.over ? 'start' : 'next';
     vib(40);
     say();
   }
@@ -361,6 +358,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   raf = requestAnimationFrame(frame);
 
   function start() {
+    match++;
     scores = [0, 0];
     turn = 0;
     overlay = null;

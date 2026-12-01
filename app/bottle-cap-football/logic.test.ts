@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { AI_AIM_ERROR, DECEL, GOAL, H, MAX_PULL, MAX_SPEED, R, T, WIN, WIN_LABEL, WIN_RULE, aiFlick, gapTo, goalLine, kickoff, launch, left, passedBetween, plans, reach, reason, result, segmentsCross, speedFor } from './logic';
+import { AI_AIM_ERROR, DECEL, GOAL, H, MAX_PULL, MAX_SPEED, R, T, WIN, WIN_LABEL, WIN_RULE, afterFlick, aiFlick, gapTo, goalCard, goalLine, kickoff, launch, left, passedBetween, plans, reach, reason, result, segmentsCross, speedFor } from './logic';
 import type { Flick } from './logic';
 
 const a = { x: 300, y: 150 };
@@ -135,4 +135,31 @@ test('the wobble turns the aim of the computer without changing how hard it flic
 test('the texts that tell the player the match length say the number in WIN', () => {
   expect(WIN_RULE).toBe(`First to ${WIN} goals wins.`);
   expect(WIN_LABEL).toBe(`first to ${WIN}`);
+});
+
+test('a flick moves the score and the turn the way the rules say', () => {
+  const clean: Flick = { shooter: 0, passed: true, touched: false, exit: null, othersOff: false };
+  // keeps possession: same player again, score untouched
+  expect(afterFlick([1, 2], clean)).toEqual({ result: 'keep', scores: [1, 2], next: 0, over: false });
+  // loses it: the other player, score untouched
+  expect(afterFlick([1, 2], { ...clean, passed: false })).toEqual({ result: 'lose', scores: [1, 2], next: 1, over: false });
+  // scores: one more for the shooter, and the side that conceded kicks off
+  expect(afterFlick([1, 2], { ...clean, exit: 0 })).toEqual({ result: 'goal', scores: [2, 2], next: 1, over: false });
+  expect(afterFlick([0, 1], { ...clean, shooter: 1, exit: 1 })).toEqual({ result: 'goal', scores: [0, 2], next: 0, over: false });
+  // the goal that reaches WIN ends the match, and not one before
+  expect(afterFlick([WIN - 1, 0], { ...clean, exit: 0 }).over).toBe(true);
+  expect(afterFlick([WIN - 2, 0], { ...clean, exit: 0 }).over).toBe(false);
+  // the score passed in is not changed
+  const before: [number, number] = [0, 0];
+  afterFlick(before, { ...clean, exit: 0 });
+  expect(before).toEqual([0, 0]);
+});
+
+test('the card after a goal says who scored and who kicks off, or who won', () => {
+  expect(goalCard('cpu', 0, [1, 0], false)).toEqual({ title: 'Goal!', text: '1–0. The computer kicks off.', button: 'Kick off' });
+  expect(goalCard('cpu', 1, [1, 1], false)).toEqual({ title: 'The computer scores.', text: '1–1. You kick off.', button: 'Kick off' });
+  expect(goalCard('2p', 0, [2, 1], false)).toEqual({ title: 'Blue scores!', text: '2–1. Red kicks off.', button: 'Kick off' });
+  expect(goalCard('cpu', 0, [3, 1], true)).toEqual({ title: 'You win!', text: 'Final score 3–1.', button: 'Play again' });
+  expect(goalCard('cpu', 1, [0, 3], true)).toEqual({ title: 'The computer wins.', text: 'Final score 0–3.', button: 'Play again' });
+  expect(goalCard('2p', 1, [2, 3], true)).toEqual({ title: 'Red wins!', text: 'Final score 2–3.', button: 'Play again' });
 });
