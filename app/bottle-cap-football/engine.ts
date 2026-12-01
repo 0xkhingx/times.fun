@@ -2,7 +2,7 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { rr } from '../biro-fight/draw';
-import { DECEL, GOAL, H, HOW_TO, MAX_PULL, R, T, W, afterFlick, aiFlick, goalCard, kickoff, launch, left, names, passedBetween, reason } from './logic';
+import { DECEL, GOAL, H, HOW_TO, MAX_PULL, R, T, W, afterFlick, aiFlick, goalCard, kickoff, launch, left, names, passedBetween, preview, reason } from './logic';
 import type { Flick, Mode, Overlay, Ui, Vec } from './logic';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -15,6 +15,7 @@ export type Game = ReturnType<typeof createGame>;
 export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   const ctx = canvas.getContext('2d')!;
   const stage = canvas.parentElement!;
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dark = matchMedia('(prefers-color-scheme: dark)');
   let dead = false;
 
@@ -70,6 +71,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   // the flick in flight: what the rules need to know about it once everything has stopped
   let shot: (Flick & { cap: number; last: Vec }) | null = null;
   let settle = 0, moveTime = 0;
+  let sparks: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
+  let flash: { player: number; t: number } | null = null; // the goal just scored in, lit up for a moment
   let status = '';
   let overlay: Overlay = { title: 'Kick off?', text: HOW_TO, button: 'Start' };
   let cardAction: 'start' | 'next' = 'start';
@@ -154,9 +157,17 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onCancel);
 
-  Events.on(engine, 'collisionStart', () => {
+  Events.on(engine, 'collisionStart', (ev) => {
     // every body is a cap, so any contact is the flicked cap touching another
     if (shot) shot.touched = true;
+    for (const pr of ev.pairs) {
+      const at = pr.collision?.supports?.[0];
+      if (!at || reduceMotion) continue;
+      for (let k = 0; k < 8; k++) {
+        const a = rnd(0, 6.28), v = rnd(1, 3);
+        sparks.push({ x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1 });
+      }
+    }
     vib(10);
   });
 
@@ -177,6 +188,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       }, 900);
     }
     phase = 'card';
+    flash = { player: f.shooter, t: 1 };
     overlay = goalCard(mode, f.shooter, scores, now.over);
     cardAction = now.over ? 'start' : 'next';
     vib(40);
@@ -213,7 +225,12 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     // the goal `player` attacks belongs to the other side, so it wears their colour
     const x = player === 0 ? T.x + T.w : T.x, dir = player === 0 ? 1 : -1;
     ctx.strokeStyle = player === 0 ? css.red : css.blue;
-    ctx.lineWidth = 5;
+    const lit = flash && flash.player === player ? flash.t : 0;
+    if (lit > 0) {
+      ctx.fillStyle = 'rgba(255,255,255,' + 0.55 * lit + ')';
+      ctx.fillRect(Math.min(x, x + dir * 16), H / 2 - GOAL / 2, 16, GOAL);
+    }
+    ctx.lineWidth = 5 + 4 * lit;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x, H / 2 - GOAL / 2);
@@ -223,23 +240,30 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     ctx.stroke();
   }
 
-  function drawAim(from: Vec, v: Vec, others: Vec[], ink: string) {
-    // the gap the cap has to go through
-    ctx.setLineDash([6, 6]);
-    ctx.strokeStyle = 'rgba(255,255,255,.75)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(others[0].x, others[0].y); ctx.lineTo(others[1].x, others[1].y); ctx.stroke();
+  /** The aiming guide: the gap to go through, the flick's direction, and where the cap would stop. */
+  function drawAim(cap: number, v: Vec, ink: string) {
+    const all = caps.map((_, i) => pos(i));
+    const from = all[cap], [a, b] = all.filter((_, i) => i !== cap);
+    const p = preview(all, cap, v, turn);
+    // the gap: a firm line once the flick would count, a faint dashed one until then
+    ctx.strokeStyle = p.clean ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.5)';
+    ctx.lineWidth = p.clean ? 3 : 2;
+    if (!p.clean) ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     ctx.setLineDash([]);
     const sp = Math.hypot(v.x, v.y);
     if (sp === 0) return;
-    const len = 30 + sp * 5;
-    const ex = from.x + (v.x / sp) * len, ey = from.y + (v.y / sp) * len;
+    // the path, and a ghost of the cap where the desk's grip would stop it
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 4;
+    ctx.globalAlpha = p.clean ? 0.9 : 0.45;
+    ctx.lineWidth = 3;
     ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(ex, ey); ctx.stroke();
-    ctx.fillStyle = ink;
-    ctx.beginPath(); ctx.arc(ex, ey, 5, 0, 6.28); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(p.end.x, p.end.y); ctx.stroke();
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p.end.x, p.end.y, R, 0, 6.28); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
   }
 
   function draw() {
@@ -276,17 +300,19 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     drawGoal(1);
 
     const ink = turn === 0 ? css.blue : css.red;
-    const others = (i: number) => caps.map((c, k) => (k !== i && !c.off ? pos(k) : null)).filter((p): p is Vec => p !== null);
-    if (drag) {
+    const allOn = caps.every((c) => !c.off);
+    if (drag && allOn) {
       const c = pos(drag.cap);
-      const o = others(drag.cap);
-      if (o.length === 2) drawAim(c, launch({ x: drag.cur.x - c.x, y: drag.cur.y - c.y }), o, ink);
-    } else if (phase === 'ai' && aiPlan) {
-      const o = others(aiPlan.cap);
+      drawAim(drag.cap, launch({ x: drag.cur.x - c.x, y: drag.cur.y - c.y }), ink);
+    } else if (phase === 'ai' && aiPlan && allOn) {
       const k = Math.min(1, aiPlan.t);
-      if (o.length === 2) drawAim(pos(aiPlan.cap), { x: aiPlan.v.x * k, y: aiPlan.v.y * k }, o, ink);
+      drawAim(aiPlan.cap, { x: aiPlan.v.x * k, y: aiPlan.v.y * k }, ink);
     }
     caps.forEach((c, i) => !c.off && drawCap(i));
+    for (const sk of sparks) {
+      ctx.fillStyle = 'rgba(255,240,200,' + Math.max(0, sk.life) + ')';
+      ctx.beginPath(); ctx.arc(sk.x, sk.y, 2, 0, 6.28); ctx.fill();
+    }
     if (drag) {
       // the thumb's pull, so the flick direction is easy to read
       const c = pos(drag.cap);
@@ -333,6 +359,9 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       }
       acc -= STEP;
     }
+    for (const sk of sparks) { sk.x += sk.vx; sk.y += sk.vy; sk.vx *= 0.9; sk.vy *= 0.9; sk.life -= dt / 380; }
+    sparks = sparks.filter((sk) => sk.life > 0);
+    if (flash && (flash.t -= dt / 900) <= 0) flash = null;
     if (phase === 'ai' && aiPlan) {
       aiPlan.t += dt / 700;
       if (aiPlan.t >= 1.2) {

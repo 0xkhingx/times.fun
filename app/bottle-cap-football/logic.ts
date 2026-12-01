@@ -11,10 +11,11 @@ export const GOAL = 130; // how wide each goal mouth is
 export const WIN = 3;
 export const MAX_PULL = 110;
 export const MAX_SPEED = 24; // px per frame at a full pull: enough to cross two thirds of the desk
-// How far off the computer's aim can be, in radians either way. At 0.1 it turns about a third of its possessions
-// into goals (measured over 4000 simulated kick-offs); at 0.05 it was over half, which a person cannot keep up with.
-export const AI_AIM_ERROR = 0.1;
-export const DECEL = 0.75; // a sliding cap loses this much speed every frame, then stops dead
+// How far off the computer's aim can be, in radians either way. At 0.15 it turns about 30% of its possessions into
+// goals (1500 simulated kick-offs on this desk's grip); at 0.1 it is 44% and at 0.05 it is 69%, which a person
+// cannot keep up with.
+export const AI_AIM_ERROR = 0.15;
+export const DECEL = 0.9; // the desk's grip: a sliding cap loses this much speed every frame, then stops dead
 
 export type Mode = 'cpu' | '2p';
 
@@ -103,6 +104,20 @@ export function gapTo(from: Vec, to: Vec, c: Vec) {
   const dx = to.x - from.x, dy = to.y - from.y, len2 = dx * dx + dy * dy;
   const t = len2 === 0 ? 0 : clamp(((c.x - from.x) * dx + (c.y - from.y) * dy) / len2, 0, 1);
   return Math.hypot(c.x - (from.x + dx * t), c.y - (from.y + dy * t));
+}
+
+/**
+ * Where a flick of `cap` at velocity `v` would end if nothing got in its way, and whether the rules would count it:
+ * `clean` means it passes between the other two and touches neither. Used to draw the aiming guide.
+ */
+export function preview(caps: Vec[], cap: number, v: Vec, player: number): { end: Vec; clean: boolean; goal: boolean } {
+  const from = caps[cap], speed = Math.hypot(v.x, v.y);
+  if (speed === 0) return { end: from, clean: false, goal: false };
+  const d = reach(speed);
+  const end = { x: from.x + (v.x / speed) * d, y: from.y + (v.y / speed) * d };
+  const [a, b] = caps.filter((_, i) => i !== cap);
+  const clean = passedBetween([from, end], a, b) && gapTo(from, end, a) >= R * 2 && gapTo(from, end, b) >= R * 2;
+  return { end, clean, goal: clean && left(end) === player };
 }
 
 export type Plan = { cap: number; v: Vec; end: Vec; goal: boolean };

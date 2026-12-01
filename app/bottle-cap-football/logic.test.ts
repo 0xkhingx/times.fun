@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { AI_AIM_ERROR, DECEL, GOAL, H, MAX_PULL, MAX_SPEED, R, T, WIN, WIN_LABEL, WIN_RULE, afterFlick, aiFlick, gapTo, goalCard, goalLine, kickoff, launch, left, passedBetween, plans, reach, reason, result, segmentsCross, speedFor } from './logic';
+import { AI_AIM_ERROR, DECEL, GOAL, H, MAX_PULL, MAX_SPEED, R, T, WIN, WIN_LABEL, WIN_RULE, afterFlick, aiFlick, gapTo, goalCard, goalLine, kickoff, launch, left, passedBetween, plans, preview, reach, reason, result, segmentsCross, speedFor } from './logic';
 import type { Flick } from './logic';
 
 const a = { x: 300, y: 150 };
@@ -162,4 +162,25 @@ test('the card after a goal says who scored and who kicks off, or who won', () =
   expect(goalCard('cpu', 0, [3, 1], true)).toEqual({ title: 'You win!', text: 'Final score 3–1.', button: 'Play again' });
   expect(goalCard('cpu', 1, [0, 3], true)).toEqual({ title: 'The computer wins.', text: 'Final score 0–3.', button: 'Play again' });
   expect(goalCard('2p', 1, [2, 3], true)).toEqual({ title: 'Red wins!', text: 'Final score 2–3.', button: 'Play again' });
+});
+
+test('the aiming guide says where a flick stops and whether it would count', () => {
+  const caps = kickoff(0); // back cap at the left, the other two ahead of it, above and below
+  const through = preview(caps, 0, { x: 12, y: 0 }, 0);
+  expect(through.clean).toBe(true);
+  expect(through.goal).toBe(false);
+  expect(through.end.x).toBeCloseTo(caps[0].x + reach(12));
+  // too soft to reach the gap
+  expect(preview(caps, 0, { x: 3, y: 0 }, 0).clean).toBe(false);
+  // straight at one of the other caps
+  const at = { x: caps[1].x - caps[0].x, y: caps[1].y - caps[0].y }, len = Math.hypot(at.x, at.y);
+  expect(preview(caps, 0, { x: (at.x / len) * 12, y: (at.y / len) * 12 }, 0).clean).toBe(false);
+  // backwards
+  expect(preview(caps, 0, { x: -12, y: 0 }, 0).clean).toBe(false);
+  // no flick at all
+  expect(preview(caps, 0, { x: 0, y: 0 }, 0)).toEqual({ end: caps[0], clean: false, goal: false });
+  // a clean flick that ends in the goal being attacked is a goal; the same flick is not one for the other side
+  const near = [{ x: 500, y: 200 }, { x: 560, y: 150 }, { x: 560, y: 250 }];
+  expect(preview(near, 0, { x: MAX_SPEED, y: 0 }, 0)).toMatchObject({ clean: true, goal: true });
+  expect(preview(near, 0, { x: MAX_SPEED, y: 0 }, 1).goal).toBe(false);
 });
