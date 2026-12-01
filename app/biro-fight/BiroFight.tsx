@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShareButton } from '@/components/ShareButton';
 import { drawPen } from './draw';
 import type { Game } from './engine';
-import { HOW_TO, INITIAL_UI, STREAK_KEY, SURFACES, TYPES, parseStreak, spec, statBars, streakBrag } from './logic';
+import { HOW_TO, INITIAL_UI, STREAK_KEY, STREAK_RULE, SURFACES, TYPES, parseStreak, spec, statBars, streakBrag } from './logic';
 import type { Choice, PenTypeId, SurfaceId, Ui } from './logic';
 import s from './biro.module.css';
 
@@ -171,7 +171,9 @@ export default function BiroFight({ fontClass }: { fontClass: string }) {
 
       <dialog ref={help} className={s.help}>
         <h2>How to play</h2>
-        <p>{HOW_TO} First to 3 rounds wins.</p>
+        <p>
+          {HOW_TO} First to 3 rounds wins. {STREAK_RULE}
+        </p>
         <form method="dialog">
           <button className={s.go}>Got it</button>
         </form>
