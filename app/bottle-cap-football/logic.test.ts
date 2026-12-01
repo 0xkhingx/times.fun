@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { AI_AIM_ERROR, DECEL, GOAL, H, MAX_PULL, MAX_SPEED, R, T, WIN, WIN_LABEL, WIN_RULE, afterFlick, aiFlick, gapTo, goalCard, goalLine, kickoff, launch, left, passedBetween, plans, preview, reach, reason, result, segmentsCross, speedFor } from './logic';
-import type { Flick } from './logic';
+import { DECEL, FLICKS, GOAL, H, KEEPER_REACH, LEVELS, MAX_PULL, MAX_SPEED, R, T, W, WIN, WIN_LABEL, WIN_RULE, afterFlick, aiFlick, gapTo, goalCard, goalLine, keeper, kickoff, launch, left, passedBetween, plans, preview, reach, reason, restack, result, segmentsCross, slideTime, speedFor, stuck } from './logic';
+import type { Flick, Level, Vec } from './logic';
 
 const a = { x: 300, y: 150 };
 const b = { x: 300, y: 250 };
@@ -70,7 +70,7 @@ test('reach and speedFor agree with the friction', () => {
   expect(reach(MAX_SPEED)).toBeCloseTo((MAX_SPEED * MAX_SPEED) / (2 * DECEL));
 });
 
-test('kick-off puts three separate caps on the desk at the right end, with a gap a cap fits through', () => {
+test('kick-off puts three separate caps around the centre spot, with a gap a cap fits through', () => {
   for (const player of [0, 1]) {
     const caps = kickoff(player);
     expect(caps).toHaveLength(3);
@@ -79,6 +79,8 @@ test('kick-off puts three separate caps on the desk at the right end, with a gap
     // the back cap is the furthest from the goal being attacked
     expect(Math.abs(back.x - goalLine(player))).toBeGreaterThan(Math.abs(up.x - goalLine(player)));
     expect(Math.hypot(up.x - down.x, up.y - down.y)).toBeGreaterThan(R * 4);
+    // around the middle: no cap is nearer either goal than a third of the desk
+    for (const c of caps) expect(Math.abs(c.x - W / 2)).toBeLessThan(T.w / 6);
   }
 });
 
@@ -103,11 +105,11 @@ test('every plan obeys the rules: through the gap, touching nothing, ending on t
   }
 });
 
-test('with perfect aim the computer scores from kick-off in a few flicks, at either end', () => {
+test('with perfect aim and no goalkeeper the computer scores from kick-off inside the flick limit, at either end', () => {
   for (const player of [0, 1]) {
     let caps = kickoff(player);
     let scored = false, flicks = 0;
-    while (!scored && flicks < 8) {
+    while (!scored && flicks < FLICKS) {
       flicks++;
       const { cap, v } = aiFlick(caps, player, 0);
       const speed = Math.hypot(v.x, v.y);
@@ -129,7 +131,10 @@ test('the wobble turns the aim of the computer without changing how hard it flic
   const straight = aiFlick(caps, 0, 0), off = aiFlick(caps, 0, 1);
   expect(off.cap).toBe(straight.cap);
   expect(Math.hypot(off.v.x, off.v.y)).toBeCloseTo(Math.hypot(straight.v.x, straight.v.y));
-  expect(Math.atan2(off.v.y, off.v.x) - Math.atan2(straight.v.y, straight.v.x)).toBeCloseTo(AI_AIM_ERROR);
+  expect(Math.atan2(off.v.y, off.v.x) - Math.atan2(straight.v.y, straight.v.x)).toBeCloseTo(LEVELS.normal.aim);
+  // and the level decides how far it can be off
+  const hard = aiFlick(caps, 0, 1, LEVELS.hard.aim);
+  expect(Math.atan2(hard.v.y, hard.v.x) - Math.atan2(straight.v.y, straight.v.x)).toBeCloseTo(LEVELS.hard.aim);
 });
 
 test('the texts that tell the player the match length say the number in WIN', () => {
@@ -140,12 +145,12 @@ test('the texts that tell the player the match length say the number in WIN', ()
 test('a flick moves the score and the turn the way the rules say', () => {
   const clean: Flick = { shooter: 0, passed: true, touched: false, exit: null, othersOff: false };
   // keeps possession: same player again, score untouched
-  expect(afterFlick([1, 2], clean)).toEqual({ result: 'keep', scores: [1, 2], next: 0, over: false });
+  expect(afterFlick([1, 2], clean)).toEqual({ result: 'keep', scores: [1, 2], next: 0, over: false, spent: false });
   // loses it: the other player, score untouched
-  expect(afterFlick([1, 2], { ...clean, passed: false })).toEqual({ result: 'lose', scores: [1, 2], next: 1, over: false });
+  expect(afterFlick([1, 2], { ...clean, passed: false })).toEqual({ result: 'lose', scores: [1, 2], next: 1, over: false, spent: false });
   // scores: one more for the shooter, and the side that conceded kicks off
-  expect(afterFlick([1, 2], { ...clean, exit: 0 })).toEqual({ result: 'goal', scores: [2, 2], next: 1, over: false });
-  expect(afterFlick([0, 1], { ...clean, shooter: 1, exit: 1 })).toEqual({ result: 'goal', scores: [0, 2], next: 0, over: false });
+  expect(afterFlick([1, 2], { ...clean, exit: 0 })).toEqual({ result: 'goal', scores: [2, 2], next: 1, over: false, spent: false });
+  expect(afterFlick([0, 1], { ...clean, shooter: 1, exit: 1 })).toEqual({ result: 'goal', scores: [0, 2], next: 0, over: false, spent: false });
   // the goal that reaches WIN ends the match, and not one before
   expect(afterFlick([WIN - 1, 0], { ...clean, exit: 0 }).over).toBe(true);
   expect(afterFlick([WIN - 2, 0], { ...clean, exit: 0 }).over).toBe(false);
@@ -206,4 +211,94 @@ test('the aiming guide never calls a flick good when the cap would leave the des
       const f: Flick = { shooter: 0, passed: true, touched: false, exit: g.off ? left({ x: g.end.x + v.x, y: g.end.y + v.y }) : null, othersOff: false };
       expect(result(f)).not.toBe('lose');
     }
+});
+
+test('a possession has a limit of flicks: the last one must score', () => {
+  const clean: Flick = { shooter: 0, passed: true, touched: false, exit: null, othersOff: false };
+  // a clean flick keeps possession up to the one before the last
+  expect(afterFlick([0, 0], clean, FLICKS - 1)).toMatchObject({ result: 'keep', next: 0, spent: false });
+  // the last allowed flick, clean but not a goal, hands over
+  expect(afterFlick([0, 0], clean, FLICKS)).toEqual({ result: 'lose', scores: [0, 0], next: 1, over: false, spent: true });
+  expect(reason(clean, true)).toBe(`That was flick ${FLICKS} with no goal.`);
+  // a goal on the last flick still counts
+  expect(afterFlick([0, 0], { ...clean, exit: 0 }, FLICKS)).toMatchObject({ result: 'goal', scores: [1, 0], spent: false });
+  // an ordinary miss on the last flick gives its own reason, not the flick limit
+  expect(afterFlick([0, 0], { ...clean, passed: false }, FLICKS).spent).toBe(false);
+});
+
+test('a goalkeeper slides from post to post just inside its goal line, and the two move opposite ways', () => {
+  const period = LEVELS.normal.keeper;
+  for (const player of [0, 1]) {
+    for (let ms = 0; ms <= period; ms += period / 40) {
+      const k = keeper(player, ms, period);
+      expect(left(k)).toBe(null); // on the desk
+      expect(Math.abs(k.x - goalLine(player))).toBeLessThan(R * 2);
+      expect(Math.abs(k.y - H / 2)).toBeLessThanOrEqual(KEEPER_REACH + 1e-9);
+    }
+    // it reaches both posts and is back where it started after one period
+    expect(Math.abs(keeper(player, period / 4, period).y - H / 2)).toBeCloseTo(KEEPER_REACH);
+    expect(keeper(player, period, period).y).toBeCloseTo(keeper(player, 0, period).y);
+  }
+  expect(keeper(0, period / 4, period).y - H / 2).toBeCloseTo(-(keeper(1, period / 4, period).y - H / 2));
+  // even at a post the keeper stays inside the goal mouth
+  expect(KEEPER_REACH + R).toBeLessThanOrEqual(GOAL / 2);
+});
+
+test('the levels get harder in order: better aim and quicker goalkeepers', () => {
+  const order: Level[] = ['easy', 'normal', 'hard'];
+  for (let i = 1; i < order.length; i++) {
+    expect(LEVELS[order[i]].aim).toBeLessThan(LEVELS[order[i - 1]].aim);
+    expect(LEVELS[order[i]].keeper).toBeLessThan(LEVELS[order[i - 1]].keeper);
+  }
+});
+
+test('after a loss of possession the caps stay where they stopped, and one that left the desk comes back in the middle', () => {
+  const a = { x: 200, y: 100 }, b = { x: 300, y: 300 }, c = { x: 500, y: 200 };
+  expect(restack([a, b, c])).toEqual([a, b, c]);
+  expect(restack([a, null, c])).toEqual([a, { x: W / 2, y: H / 2 }, c]);
+  // the centre spot is taken: the cap goes to the nearest free place above or below it
+  const mid = { x: W / 2, y: H / 2 };
+  const back = restack([mid, null, c])[1];
+  expect(back.x).toBe(W / 2);
+  expect(Math.hypot(back.x - mid.x, back.y - mid.y)).toBeGreaterThan(R * 2);
+  expect(left(back)).toBe(null);
+  // two caps gone: they do not land on each other
+  const [, p, q] = restack([a, null, null]);
+  expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(R * 2);
+});
+
+test('a position with no allowed flick is called stuck, and a kick-off never is', () => {
+  expect(stuck(kickoff(0), 0)).toBe(false);
+  expect(stuck(kickoff(1), 1)).toBe(false);
+  // three caps in a row, touching: nothing can pass between any two
+  const row: Vec[] = [{ x: 300, y: 200 }, { x: 300 + R * 2, y: 200 }, { x: 300 + R * 4, y: 200 }];
+  expect(stuck(row, 0)).toBe(true);
+});
+
+test('the computer does not shoot where the goalkeeper will be', () => {
+  // a cap in front of goal with the gap straight ahead: without a keeper there are goals to be had
+  const caps: Vec[] = [{ x: 470, y: 200 }, { x: 540, y: 140 }, { x: 540, y: 260 }];
+  const open = plans(caps, 0).filter((p) => p.goal);
+  expect(open.length).toBeGreaterThan(0);
+  // a keeper standing still on a shot's line rules that shot out
+  for (const shot of open) {
+    const y = caps[shot.cap].y + (shot.v.y / shot.v.x) * (goalLine(0) - caps[shot.cap].x);
+    const block = { x: goalLine(0) - R - 3, y };
+    const kept = plans(caps, 0, { now: [block, block], at: () => block }).filter((p) => p.goal);
+    for (const k of kept) {
+      const ky = caps[k.cap].y + (k.v.y / k.v.x) * (goalLine(0) - caps[k.cap].x);
+      expect(Math.abs(ky - y)).toBeGreaterThanOrEqual(R * 2 + 6);
+    }
+  }
+  // and it asks where the keeper will be when the cap arrives, not where it is now
+  const asked: number[] = [];
+  plans(caps, 0, { now: [{ x: 0, y: 0 }, { x: 0, y: 0 }], at: (ms) => (asked.push(ms), { x: 0, y: -999 }) });
+  expect(asked.length).toBeGreaterThan(0);
+  for (const ms of asked) expect(ms).toBeGreaterThan(0);
+});
+
+test('slideTime is longer for a slower flick over the same distance', () => {
+  expect(slideTime(20, 100)).toBeGreaterThan(0);
+  expect(slideTime(14, 100)).toBeGreaterThan(slideTime(20, 100));
+  expect(slideTime(20, 0)).toBeCloseTo(0);
 });

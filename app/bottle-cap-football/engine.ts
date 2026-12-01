@@ -2,8 +2,8 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { rr } from '../biro-fight/draw';
-import { DECEL, GOAL, H, HOW_TO, MAX_PULL, R, T, W, afterFlick, aiFlick, goalCard, kickoff, launch, left, names, passedBetween, preview, reason } from './logic';
-import type { Flick, Mode, Overlay, Ui, Vec } from './logic';
+import { DECEL, FLICKS, GOAL, H, HOW_TO, LEVELS, LEVEL_CARD, MAX_PULL, R, T, W, afterFlick, aiFlick, goalCard, keeper, kickoff, launch, left, names, passedBetween, preview, reason, restack, stuck } from './logic';
+import type { Flick, Level, Mode, Overlay, Ui, Vec } from './logic';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 
@@ -62,6 +62,12 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   engine.gravity.y = 0;
 
   let caps: Cap[] = [];
+  // the two goalkeepers: keeper k guards the goal player k attacks. They are felt, not solid: touching one loses
+  // possession, but they never push a cap that is lying in their way.
+  let keepers: Matter.Body[] = [];
+  let clock = 0; // ms of game time, which is what moves the goalkeepers
+  let level: Level = 'normal';
+  let flicks = 0; // flicks used in this possession
   let mode: Mode = 'cpu';
   let scores: [number, number] = [0, 0];
   let turn = 0; // who has possession
@@ -75,14 +81,19 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   let flash: { player: number; t: number } | null = null; // the goal just scored in, lit up for a moment
   let status = '';
   let overlay: Overlay = { title: 'Kick off?', text: HOW_TO, button: 'Start' };
-  let cardAction: 'start' | 'next' = 'start';
+  let cardAction: 'start' | 'level' | 'next' | 'again' = 'start';
 
   const isCpu = (i: number) => mode === 'cpu' && i === 1;
   const name = (i: number) => names(mode)[i];
   const turnLine = () => (mode === 'cpu' ? (turn === 0 ? 'Your turn. Flick a cap between the other two.' : 'Computer is aiming…') : `${name(turn)}’s turn. Flick a cap between the other two.`);
   const pos = (i: number): Vec => ({ x: caps[i].body.position.x, y: caps[i].body.position.y });
+  const period = () => LEVELS[mode === 'cpu' ? level : 'normal'].keeper;
+  const keeperNow = (k: number) => keeper(k, clock, period());
 
   function emit() {
+    // For the browser check (checks/bottle-cap-football.mjs): where the caps are and what the goalkeepers' clock
+    // reads, written only when the status changes, never per frame. Nothing in the game reads it back.
+    canvas.dataset.state = JSON.stringify({ caps: caps.map((c, i) => (c.off ? null : pos(i))), clock, at: performance.now(), period: period(), flicks });
     onUi({ mode, names: [name(0), name(1)], scores: [scores[0], scores[1]], active: phase === 'aim' || phase === 'ai' ? turn : null, status, overlay });
   }
   /** Show whose turn it is, after an optional note about what just happened. */
@@ -95,6 +106,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     Composite.clear(engine.world, false);
     caps = at.map((p) => ({ body: Bodies.circle(p.x, p.y, R, { restitution: 0.6, friction: 0, frictionStatic: 0, frictionAir: 0 }), off: false }));
     Composite.add(engine.world, caps.map((c) => c.body));
+    keepers = [0, 1].map((k) => Bodies.circle(keeperNow(k).x, keeperNow(k).y, R, { isStatic: true, isSensor: true }));
+    Composite.add(engine.world, keepers);
     drag = null;
     aiPlan = null;
     shot = null;
@@ -106,7 +119,9 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       phase = 'ai';
       later(() => {
         if (phase !== 'ai') return;
-        aiPlan = { ...aiFlick(caps.map((_, i) => pos(i)), turn, rnd(-1, 1)), t: 0 };
+        // the flick leaves 840 ms after it is planned, so the goalkeeper is judged from then
+        const seen = { now: [keeperNow(0), keeperNow(1)], at: (ms: number) => keeper(turn, clock + 840 + ms, period()) };
+        aiPlan = { ...aiFlick(caps.map((_, i) => pos(i)), turn, rnd(-1, 1), LEVELS[level].aim, seen), t: 0 };
       }, 500);
     }
     say(note);
@@ -114,6 +129,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
 
   function shoot(player: number, cap: number, v: Vec) {
     Body.setVelocity(caps[cap].body, v);
+    flicks++;
     shot = { shooter: player, cap, last: pos(cap), passed: false, touched: false, exit: null, othersOff: false };
     phase = 'moving';
     settle = 0;
@@ -158,9 +174,10 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   canvas.addEventListener('pointercancel', onCancel);
 
   Events.on(engine, 'collisionStart', (ev) => {
-    // every body is a cap, so any contact is the flicked cap touching another
-    if (shot) shot.touched = true;
     for (const pr of ev.pairs) {
+      // only the flicked cap can break the rule, by touching another cap or a goalkeeper. A goalkeeper sliding
+      // over a cap that is lying still is not anybody's fault.
+      if (shot && phase === 'moving' && (pr.bodyA === caps[shot.cap].body || pr.bodyB === caps[shot.cap].body)) shot.touched = true;
       const at = pr.collision?.supports?.[0];
       if (!at || reduceMotion) continue;
       for (let k = 0; k < 8; k++) {
@@ -174,36 +191,46 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   /** Everything has stopped: ask the rules what the flick meant. */
   function resolve() {
     const f = shot!;
-    const now = afterFlick(scores, f);
+    const now = afterFlick(scores, f, flicks);
     scores = now.scores;
     turn = now.next;
-    if (now.result === 'keep') return aim('Through the gap.');
+    if (now.result === 'keep') {
+      const n = FLICKS - flicks;
+      return aim(`Through the gap. ${n} flick${n === 1 ? '' : 's'} left.`);
+    }
     if (now.result === 'lose') {
+      const why = reason(f, now.spent);
+      const where = caps.map((c, i) => (c.off ? null : pos(i)));
       phase = 'wait';
-      say(reason(f));
-      // a moment to see what went wrong, then the other player kicks off
+      say(why);
+      // a moment to see what went wrong, then the other player carries on from where the caps stopped
       return later(() => {
-        place(kickoff(turn));
-        aim(reason(f));
+        let next = restack(where), note = why;
+        if (stuck(next, turn)) {
+          next = kickoff(turn);
+          note = `${why} No way through from there, so it is a kick-off.`;
+        }
+        place(next);
+        flicks = 0;
+        aim(note);
       }, 900);
     }
     phase = 'card';
     flash = { player: f.shooter, t: 1 };
     overlay = goalCard(mode, f.shooter, scores, now.over);
-    cardAction = now.over ? 'start' : 'next';
+    cardAction = now.over ? 'again' : 'next';
     vib(40);
     say();
   }
 
   const capColors = ['#c9a227', '#b9bdc4', '#a8552f']; // gold, silver and copper crown corks
-  function drawCap(i: number) {
-    const c = pos(i);
+  function drawDisc(c: Vec, color: string) {
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.fillStyle = 'rgba(40,22,5,.3)';
     ctx.beginPath(); ctx.arc(2, 4, R, 0, 6.28); ctx.fill();
     // the crimped edge of a crown cork
-    ctx.fillStyle = capColors[i];
+    ctx.fillStyle = color;
     ctx.beginPath();
     for (let k = 0; k < 42; k++) {
       const a = (k / 42) * 6.283, rr = k % 2 ? R : R - 2.4;
@@ -253,20 +280,15 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     ctx.setLineDash([]);
     const sp = Math.hypot(v.x, v.y);
     if (sp === 0) return;
-    // the path, and a ghost of the cap where the desk's grip would stop it
+    // the direction and strength of the flick. Where the cap will stop is for the player to judge.
+    const len = 26 + sp * 4;
+    const ex = from.x + (v.x / sp) * len, ey = from.y + (v.y / sp) * len;
     ctx.strokeStyle = ink;
-    ctx.globalAlpha = p.clean ? 0.9 : 0.45;
-    ctx.lineWidth = 3;
+    ctx.fillStyle = ink;
+    ctx.lineWidth = 4;
     ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(p.end.x, p.end.y); ctx.stroke();
-    if (!p.off) {
-      // only where it would really come to rest: a cap that leaves the desk has no resting place to show
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p.end.x, p.end.y, R, 0, 6.28); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex, ey, 5, 0, 6.28); ctx.fill();
   }
 
   function draw() {
@@ -311,7 +333,10 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       const k = Math.min(1, aiPlan.t);
       drawAim(aiPlan.cap, { x: aiPlan.v.x * k, y: aiPlan.v.y * k }, ink);
     }
-    caps.forEach((c, i) => !c.off && drawCap(i));
+    // each goalkeeper wears the colour of the side whose goal it guards
+    drawDisc(keeperNow(0), css.red);
+    drawDisc(keeperNow(1), css.blue);
+    caps.forEach((c, i) => !c.off && drawDisc(pos(i), capColors[i]));
     for (const sk of sparks) {
       ctx.fillStyle = 'rgba(255,240,200,' + Math.max(0, sk.life) + ')';
       ctx.beginPath(); ctx.arc(sk.x, sk.y, 2, 0, 6.28); ctx.fill();
@@ -337,6 +362,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     last = now;
     acc += dt;
     while (acc >= STEP) {
+      clock += STEP;
+      keepers.forEach((k, i) => Body.setPosition(k, keeperNow(i)));
       Engine.update(engine, STEP);
       caps.forEach((c, i) => {
         if (c.off) return;
@@ -393,23 +420,40 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     match++;
     scores = [0, 0];
     turn = 0;
+    flicks = 0;
     overlay = null;
     place(kickoff(0));
     aim();
+  }
+  /** Ask how good the computer should be before a match against it. */
+  function askLevel() {
+    match++;
+    phase = 'card';
+    overlay = LEVEL_CARD;
+    cardAction = 'level';
+    say();
   }
 
   return {
     /** The button on whatever card is showing. */
     press() {
-      if (cardAction === 'start') return start();
+      if (cardAction === 'level') return; // that card has its own buttons
+      if (cardAction === 'start') return mode === 'cpu' ? askLevel() : start();
+      if (cardAction === 'again') return start();
       overlay = null;
+      flicks = 0;
       place(kickoff(turn));
       aim();
+    },
+    pickLevel(l: Level) {
+      level = l;
+      start();
     },
     setMode(m: Mode) {
       mode = m;
       if (phase === 'intro') return emit();
-      start(); // switching mode mid-match starts a fresh one
+      if (m === 'cpu') askLevel();
+      else start(); // switching mode mid-match starts a fresh one
     },
     destroy() {
       dead = true;

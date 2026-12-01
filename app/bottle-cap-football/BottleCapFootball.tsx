@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ShareButton } from '@/components/ShareButton';
 import type { Game } from './engine';
-import { HOW_TO, INITIAL_UI, WIN_LABEL, WIN_RULE } from './logic';
-import type { Ui } from './logic';
+import { HOW_TO, INITIAL_UI, LEVELS, MORE_RULES, WIN_LABEL, WIN_RULE } from './logic';
+import type { Level, Ui } from './logic';
 // shortcut: this borrows Biro Fight's stylesheet so the two flick games look alike. Move it to a shared file when a third game needs it.
 import s from '../biro-fight/biro.module.css';
 
@@ -11,6 +11,7 @@ export default function BottleCapFootball({ fontClass }: { fontClass: string }) 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
   const goRef = useRef<HTMLButtonElement>(null);
+  const levelsRef = useRef<HTMLDivElement>(null);
   const help = useRef<HTMLDialogElement>(null);
   const [ui, setUi] = useState<Ui>(INITIAL_UI);
   const [ready, setReady] = useState(false);
@@ -32,7 +33,8 @@ export default function BottleCapFootball({ fontClass }: { fontClass: string }) 
   const ov = ui.overlay;
   const ovKey = ov ? ov.title : '';
   useEffect(() => {
-    if (ovKey) goRef.current?.focus({ preventScroll: true });
+    // focus the card's button; on the level card that is the middle one, Normal
+    if (ovKey) (goRef.current ?? levelsRef.current?.querySelectorAll('button')[1])?.focus({ preventScroll: true });
   }, [ovKey]);
 
   return (
@@ -70,10 +72,23 @@ export default function BottleCapFootball({ fontClass }: { fontClass: string }) 
           <div className={s.overlay}>
             <div className={s.card}>
               <h2>{ov.title}</h2>
-              <p>{ov.text}</p>
-              <button ref={goRef} type="button" className={s.go} disabled={!ready} onClick={() => game.current?.press()}>
-                {ov.button}
-              </button>
+              {ov.text && <p>{ov.text}</p>}
+              {ov.levels ? (
+                <div ref={levelsRef}>
+                  {(Object.keys(LEVELS) as Level[]).map((l, i) => (
+                    <div key={l} style={{ marginTop: i ? 14 : 0 }}>
+                      <button type="button" className={s.go} disabled={!ready} onClick={() => game.current?.pickLevel(l)}>
+                        {LEVELS[l].label}
+                      </button>
+                      <p className={s.desc}>{LEVELS[l].desc}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <button ref={goRef} type="button" className={s.go} disabled={!ready} onClick={() => game.current?.press()}>
+                  {ov.button}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -92,7 +107,7 @@ export default function BottleCapFootball({ fontClass }: { fontClass: string }) 
       <dialog ref={help} className={s.help}>
         <h2>How to play</h2>
         <p>
-          {HOW_TO} {WIN_RULE}
+          {HOW_TO} {MORE_RULES} {WIN_RULE}
         </p>
         <form method="dialog">
           <button className={s.go}>Got it</button>
