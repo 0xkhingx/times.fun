@@ -2,7 +2,7 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { drawPen, rr } from './draw';
-import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, STREAK_KEY, WIN, clamp, flick, friction, isNewBest, nextStreak, offTable, powerFor, parseStreak, roundWinner, settleStreak, slow, spec } from './logic';
+import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, STREAK_KEY, WIN, clamp, flick, friction, isNewBest, nextStreak, offTable, powerFor, parseStreak, roundWinner, settleStreak, slow, spec, streakLine } from './logic';
 import type { Streak } from './logic';
 import type { Choice, Mode, Overlay, PenSpec, PenTypeId, SurfaceId, Ui } from './logic';
 
@@ -284,7 +284,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
         let before: Streak = { now: 0, best: 0 };
         const st = streak((was) => nextStreak((before = was), winner === 0));
         letGo();
-        if (st && st.best > 0) text += ` Win streak: ${st.now}. Best: ${st.best}.${isNewBest(before, st) ? ' New best!' : ''}`;
+        const line = st ? streakLine(st) : '';
+        if (st && line) text += ` ${line}${isNewBest(before, st) ? ' New best!' : ''}`;
       }
     }
     ui();
@@ -506,8 +507,20 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   choices = [{ type: 'hexy', cap: true }, { type: 'hexy', cap: true }];
   // A match left open by a reload or a closed tab counts as a loss. Waiting for the lock means a match
   // still being played in another tab is left alone until it ends.
-  if (navigator.locks) navigator.locks.request(LOCK, () => void streak(settleStreak));
-  else streak(settleStreak);
+  // Once that is settled, the start card shows the streak, if the card is still up.
+  // The streak is earned against the computer, so the card only shows it in that mode.
+  let introLine = '';
+  const introCard = (): Overlay => ({ kind: 'card', title: 'Ready to fight?', text: mode === 'cpu' && introLine ? `${HOW_TO} ${introLine}` : HOW_TO, button: 'Start' });
+  function greet() {
+    if (dead) return;
+    const st = streak(settleStreak);
+    introLine = st ? streakLine(st) : '';
+    if (phase !== 'intro') return;
+    overlay = introCard();
+    emit();
+  }
+  if (navigator.locks) navigator.locks.request(LOCK, greet);
+  else greet();
   ui();
   raf = requestAnimationFrame(frame);
 
@@ -537,7 +550,10 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       mode = m;
       scores = [0, 0];
       starter = 0;
-      if (phase === 'intro') return ui();
+      if (phase === 'intro') {
+        overlay = introCard();
+        return ui();
+      }
       showDesk();
     },
     /** The desk shows through behind the card, so the choice previews live. */
