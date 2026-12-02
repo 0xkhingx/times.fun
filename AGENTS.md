@@ -75,8 +75,8 @@ Merging is always the owner's decision.
 **Why:** players are on phones with paid, metered data. Every extra kilobyte costs them money.
 
 ### 5. The No Silent Failure Rule
-**Where:** every `catch`, every use of browser storage, and every check, script and workflow the factory runs.
-**Rule:** a failure in something optional (saving a streak, sharing) must not stop the game, but it must leave a trace: `console.warn` with what failed. An empty `catch` needs a comment saying why nothing is worth logging. The same goes for the factory's own checks: one that fails must say what it saw and keep a picture of the screen. The browser-check helper does that in one place (`.factory/checks/failed.png`); a new check gets it by calling `close()`, and must not hand-write its own.
+**Where:** every `catch`, every use of browser storage, and every check and script the factory runs.
+**Rule:** a failure in something optional (saving a streak, sharing) must not stop the game, but it must leave a trace: `console.warn` with what failed. An empty `catch` needs a comment saying why nothing is worth logging. The same goes for the factory's own checks: one that fails must say what it saw and keep a picture of the screen. The browser-check helper does that in one place (`.factory/checks/failed.png`); a new check gets it by calling `close()`, and must not hand-write its own. A workflow that runs a check uploads that folder when the check fails.
 **Why:** the first reviewed PR swallowed a storage error in an empty `catch`. The streak would have vanished for some players with nothing to explain it.
 
 ### 6. The Two Tabs Rule

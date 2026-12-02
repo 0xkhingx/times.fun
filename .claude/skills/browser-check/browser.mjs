@@ -80,7 +80,9 @@ NOT ALL PASSED`);
   keep = async () => {
     try {
       mkdirSync(path.dirname(FAILED), { recursive: true });
-      const r = await Promise.race([send('Page.captureScreenshot', { format: 'png' }), sleep(5000)]); // a hung Chrome must not stop the check from ending
+      let timer; // a hung Chrome must not stop the check from ending, and a quick answer must not wait for the timer
+      const r = await Promise.race([send('Page.captureScreenshot', { format: 'png' }), new Promise((res) => (timer = setTimeout(res, 5000)))]);
+      clearTimeout(timer);
       if (!r) return console.log('No picture of the failing screen: Chrome did not answer.');
       writeFileSync(FAILED, Buffer.from(r.result.data, 'base64'));
       console.log(`Failing screen saved to ${FAILED}`);
@@ -88,6 +90,13 @@ NOT ALL PASSED`);
       console.log(`No picture of the failing screen: ${e.message}`);
     }
   };
+  // A check script that throws without catching still fails loudly and still keeps its picture.
+  process.once('uncaughtException', async (e) => {
+    console.log(`ERROR ${e?.stack ?? e}
+NOT ALL PASSED`);
+    await keep();
+    process.exit(1);
+  });
 
   return {
     send,
