@@ -44,7 +44,17 @@ if ($LASTEXITCODE) { return }   # could not take it: leave it for the next tick
 
 $branch = "factory/issue-$n"
 $work = Join-Path $state "issue-$n"
-if (Test-Path $work) { git worktree remove --force $work }
+if (Test-Path $work) {
+  # A working copy left by an earlier run may hold the only copy of its work: never delete one with anything unpushed.
+  # AGENTS.md is left out because `next dev` rewrites it in every working copy.
+  $dirty = git -C $work status --porcelain -- . ':!AGENTS.md'
+  $unpushed = git -C $work rev-list --count HEAD --not --remotes
+  if ($LASTEXITCODE -or $dirty -or $unpushed -ne '0') {
+    Stop-ForHelp "An earlier run left work in $work that was never pushed. Push it or delete that folder, then label the ticket again."
+    return
+  }
+  git worktree remove --force $work
+}
 # A retry carries on from what an earlier run pushed instead of starting over.
 $base = if (git ls-remote --heads origin $branch) { "origin/$branch" } else { 'origin/main' }
 git worktree add --quiet -B $branch $work $base
