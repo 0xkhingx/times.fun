@@ -1,0 +1,67 @@
+# Plays the committed browser play-tests in headless Chrome when a game with one changes.
+# Unit tests prove the rules; this proves the game still does the right thing on a real page (AGENTS.md, "Verify").
+name: Browser checks
+
+on:
+  pull_request:
+    paths:
+      - app/bottle-cap-football/**
+      - checks/bottle-cap-football.mjs
+      - .claude/skills/browser-check/browser.mjs
+      - .github/workflows/browser-checks.yml
+      # what the game borrows or depends on: a break in any of these breaks the game
+      - app/biro-fight/draw.ts
+      - app/biro-fight/biro.module.css
+      - components/**
+      - lib/site.ts
+      - app/layout.tsx
+      - app/globals.css
+      - package.json
+      - package-lock.json
+      - next.config.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bottle-cap-football:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start the site
+        run: |
+          npx next dev -p 5196 > dev.log 2>&1 &
+          # Wait by the clock, not by counting tries: a refused connection comes back at once, a hanging one after
+          # 2 seconds, and either way the server gets its full two minutes.
+          end=$((SECONDS + 120))
+          until [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' http://localhost:5196/bottle-cap-football)" = 200 ]; do
+            if [ "$SECONDS" -ge "$end" ]; then
+              echo "The site did not come up within two minutes." && tail -30 dev.log && exit 1
+            fi
+            sleep 1
+          done
+      - name: Play Bottle Cap Football
+        env:
+          CHROME_PATH: google-chrome
+        run: node checks/bottle-cap-football.mjs
+      - name: Keep the screenshots and the server log of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-check-failure
+          path: |
+            .factory/checks/*.png
+            dev.log
+          if-no-files-found: ignore

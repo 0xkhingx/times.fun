@@ -11,7 +11,10 @@ import { FLICKS, H, MAX_PULL, MAX_SPEED, R, gapTo, goalLine, keeper, plans, slid
 // CHECK_URL lets it use a dev server that is already running on another port
 const URL = `${process.env.CHECK_URL ?? 'http://localhost:5196'}/bottle-cap-football`;
 mkdirSync('.factory/checks', { recursive: true });
-const b = await open(); // the skill's own limit: four minutes for the whole check
+// A hosted CI runner draws the game several times slower than a laptop, and the game slows down with it rather
+// than skipping ahead. Every wait and time limit is stretched there, so slowness is not mistaken for a broken game.
+const SLOW = process.env.CI ? 4 : 1;
+const b = await open(240000 * SLOW); // the skill's four minutes, stretched on a slow runner
 const { check, done } = checklist();
 const GO = `document.querySelector('[data-game] [class*="overlay"] button')`;
 const status = () => b.ev(`document.querySelector('[data-game] [aria-live]').textContent`);
@@ -32,12 +35,15 @@ const keeperIn = async (ahead) => {
 };
 // a drag in desk coordinates (680x400, drawn to fit the canvas): from a cap, pulling by (dx, dy)
 async function pull(wx, wy, dx, dy) {
+  // A new status line can change the height of the canvas. Give the page two frames to lay out and the game to
+  // pick up its new size before measuring, or a press lands beside the cap on a slow machine.
+  await b.ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))))`);
   const r = await b.ev(`(() => { const r = document.querySelector('[data-game] canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
   const k = Math.min(r.w / 680, r.h / 400);
   const at = (x, y) => ({ x: r.x + (r.w - 680 * k) / 2 + x * k, y: r.y + (r.h - 400 * k) / 2 + y * k });
   await b.drag(at(wx, wy), at(wx + dx, wy + dy));
 }
-const until = async (fn, seconds) => { for (let i = 0; i < seconds * 5; i++) { const v = await fn(); if (v) return v; await sleep(200); } return null; };
+const until = async (fn, seconds) => { for (let i = 0; i < seconds * 5 * SLOW; i++) { const v = await fn(); if (v) return v; await sleep(200); } return null; };
 const YOUR_TURN = 'Your turn. Flick a cap between the other two.';
 /** A flick too soft to go anywhere: it cannot pass between the other two, so it loses possession on purpose. */
 const missOnPurpose = async () => { const c = (await state()).caps.find((p) => p); await pull(c.x, c.y, 24, 0); };
@@ -86,7 +92,7 @@ try {
   await startCpu('Hard');
   let goals = 0, misses = 0, ended = null;
   const t0 = Date.now();
-  while (Date.now() - t0 < 75000) {
+  while (Date.now() - t0 < 75000 * SLOW) {
     const title = await cardTitle();
     if (title === 'The computer wins.' || title === 'You win!') { ended = await cardText(); break; }
     if (title) { goals++; await press(); continue; }
@@ -120,7 +126,7 @@ try {
     if (!safe) { limit = `no safe flick at flick ${k}`; break; }
     await pull(...flickFor(caps[safe.cap], safe.v));
     const said = await until(async () => { const st = await status(); return st.startsWith('Through the gap.') || st.includes('Red’s turn') ? st : null; }, 10);
-    if (k < FLICKS && !said?.startsWith(`Through the gap. ${FLICKS - k} flick`)) { limit = `flick ${k}: ${said}`; break; }
+    if (k < FLICKS && !said?.startsWith(`Through the gap. ${FLICKS - k} flick`)) { limit = `flick ${k}: got ${JSON.stringify(said)}, status is now ${JSON.stringify(await status())}`; break; }
     if (k === FLICKS) limit = said;
   }
   check(`the ${FLICKS}th clean flick without a goal hands over`, limit, `That was flick ${FLICKS} with no goal. Red’s turn. Flick a cap between the other two.`);
@@ -169,7 +175,7 @@ try {
   const t1 = Date.now();
   // Stop at the first goal: scoring past the goalkeeper is what this proves. Winning a whole match with a scripted
   // thumb depends on luck, and the end-of-match path is already seen in the computer's match above.
-  while (Date.now() - t1 < 80000 && !cards.includes('Goal!')) {
+  while (Date.now() - t1 < 80000 * SLOW && !cards.includes('Goal!')) {
     const title = await cardTitle();
     if (title === 'You win!' || title === 'The computer wins.') { won = await cardText(); break; }
     if (title) { cards.push(title); await press(); continue; }
@@ -187,5 +193,7 @@ try {
 } catch (e) {
   done(e);
 } finally {
+  // whatever the last screen was: on a failure this is the picture of it
+  await b.screenshot('.factory/checks/bcf-last.png').catch(() => {});
   b.close();
 }
