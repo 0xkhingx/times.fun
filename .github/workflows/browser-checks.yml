@@ -9,6 +9,16 @@ on:
       - checks/bottle-cap-football.mjs
       - .claude/skills/browser-check/browser.mjs
       - .github/workflows/browser-checks.yml
+      # what the game borrows or depends on: a break in any of these breaks the game
+      - app/biro-fight/draw.ts
+      - app/biro-fight/biro.module.css
+      - components/**
+      - lib/site.ts
+      - app/layout.tsx
+      - app/globals.css
+      - package.json
+      - package-lock.json
+      - next.config.mjs
 
 permissions:
   contents: read
@@ -20,7 +30,7 @@ concurrency:
 jobs:
   bottle-cap-football:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,9 +43,10 @@ jobs:
       - name: Start the site
         run: |
           npx next dev -p 5196 > dev.log 2>&1 &
-          for i in $(seq 1 60); do
-            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5196/bottle-cap-football)" = 200 ] && exit 0
-            sleep 2
+          for i in $(seq 1 40); do
+            # -m 2: a request that hangs while the page compiles must not stretch the wait past its two minutes
+            [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' http://localhost:5196/bottle-cap-football)" = 200 ] && exit 0
+            sleep 1
           done
           echo "The site did not come up within two minutes." && tail -30 dev.log && exit 1
       - name: Play Bottle Cap Football
