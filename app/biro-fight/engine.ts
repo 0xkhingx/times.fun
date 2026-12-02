@@ -138,12 +138,29 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   // While a match is open this tab holds a lock, so another tab can tell a match in play from one that was left.
   const LOCK = 'biro-fight-match';
   let release: (() => void) | null = null;
+  let mine = false; // this tab has a match against the computer in play
+  /** Start this tab's match: mark the saved streak open and hold the lock until the match ends or is left. */
   function hold() {
-    if (release || !navigator.locks) return;
+    if (mine) return;
+    mine = true;
+    const open = () => streak((st) => ({ ...st, open: true }));
+    if (!navigator.locks) return void open();
     const done = new Promise<void>((r) => (release = r));
-    navigator.locks.request(LOCK, () => done);
+    navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => {
+      if (!mine) return; // left again before the lock answered
+      if (lock) {
+        // Nobody holds the lock, so a streak still marked open is a match another tab walked away from after
+        // this page loaded. It counts as a loss before this match starts, or a win here would build on it.
+        streak(settleStreak);
+        open();
+        return done;
+      }
+      open(); // another tab is mid-match: leave its streak alone and queue behind it
+      return navigator.locks.request(LOCK, () => done);
+    });
   }
   function letGo() {
+    mine = false;
     release?.();
     release = null;
   }
@@ -155,7 +172,6 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     Body.setAngularVelocity(p.body, f.spin);
     if (mode === 'cpu' && i === 0) {
       hold();
-      streak((st) => ({ ...st, open: true }));
     }
     shooter = i;
     phase = 'moving';
@@ -545,7 +561,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       }
     },
     setMode(m: Mode) {
-      streak(settleStreak); // switching away mid-match is leaving it
+      if (mine) streak(settleStreak); // switching away mid-match is leaving it; a match open in another tab is not ours to end
       letGo();
       mode = m;
       scores = [0, 0];
