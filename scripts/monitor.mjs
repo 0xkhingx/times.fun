@@ -17,7 +17,7 @@ try {
 
   await game.press(3); // Start, pick the desk, pick the biro
   await game.flick(); // throws if the game did not react to the flick
-  check('a flick is saved as a match in play', (await game.saved('biro-fight-streak'))?.open, true);
+  check('a flick is saved as a match in play', !!(await game.saved('biro-fight-streak'))?.open, true);
 
   if (process.env.MONITOR_BREAK === '1') check('controlled failure: this text is never on the page', await game.status(), 'this is not the status');
   await b.screenshot('monitor.png'); // kept by the workflow only when the run fails

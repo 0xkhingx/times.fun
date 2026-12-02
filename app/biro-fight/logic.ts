@@ -143,21 +143,37 @@ export const INITIAL_UI: Ui = {
   overlay: { kind: 'card', title: 'Ready to fight?', text: HOW_TO, button: 'Start' },
 };
 
-// `open` is set once the player has flicked in a match that has not finished yet.
-export type Streak = { now: number; best: number; open?: boolean };
+// `open` lists the matches against the computer that have been started and not finished, one id per match,
+// across every tab. An id starts with the time the match began (see matchId).
+export type Streak = { now: number; best: number; open?: string[] };
 export const STREAK_KEY = 'biro-fight-streak';
 
-/** Matches won in a row against the computer. A loss ends the run but keeps the best. */
-export function nextStreak(s: Streak, won: boolean): Streak {
+const withOpen = (now: number, best: number, open: string[]): Streak => ({ now, best, ...(open.length > 0 && { open }) });
+
+/** A name for a new match: when it began, then a random part so two tabs never share one. */
+export const matchId = (at: number, random: string) => `${at}.${random}`;
+
+/** The player has flicked in a new match: remember it until it ends. */
+export const openMatch = (s: Streak, id: string): Streak => withOpen(s.now, s.best, [...(s.open ?? []).filter((x) => x !== id), id]);
+
+/**
+ * Matches won in a row against the computer. A loss ends the run but keeps the best.
+ * `id` is the match that just ended: it is closed, and matches still in play in other tabs stay open.
+ */
+export function nextStreak(s: Streak, won: boolean, id?: string): Streak {
   const now = won ? s.now + 1 : 0;
-  return { now, best: Math.max(s.best, now) };
+  return withOpen(now, Math.max(s.best, now), (s.open ?? []).filter((x) => x !== id));
 }
 
 /** Read a saved streak. Anything missing or malformed counts as no streak. */
 export function parseStreak(raw: string | null): Streak {
   try {
     const v = JSON.parse(raw ?? '');
-    if (Number.isInteger(v.now) && Number.isInteger(v.best) && v.now >= 0 && v.best >= v.now) return { now: v.now, best: v.best, ...(v.open === true && { open: true }) };
+    if (Number.isInteger(v.now) && Number.isInteger(v.best) && v.now >= 0 && v.best >= v.now) {
+      // `open: true` is how earlier versions saved a match in play: keep it as one match nobody is playing now
+      const open = v.open === true ? ['0.old'] : Array.isArray(v.open) ? v.open.filter((x: unknown) => typeof x === 'string') : [];
+      return withOpen(v.now, v.best, open);
+    }
   } catch {
     // not JSON
   }
@@ -167,8 +183,17 @@ export function parseStreak(raw: string | null): Streak {
 /** What the Share button says for a player with a streak; nothing extra for one without. */
 export const streakBrag = (s: Streak) => (s.best > 0 ? `My best win streak in Biro Fight is ${s.best}. Can you beat it?` : undefined);
 
-/** A match the player started and then left counts as a loss. */
-export const settleStreak = (s: Streak): Streak => (s.open ? nextStreak(s, false) : s);
+/**
+ * A match the player started and then left counts as a loss.
+ * `playing` are the matches some tab is still playing: they stay open and cost nothing.
+ * A match that began at or after `asOf` (when `playing` was looked up) is too new to judge, and stays open too.
+ */
+export function settleStreak(s: Streak, playing: string[] = [], asOf = Infinity): Streak {
+  const stays = (id: string) => playing.includes(id) || parseFloat(id) >= asOf;
+  const open = s.open ?? [];
+  const kept = open.filter(stays);
+  return kept.length === open.length ? s : withOpen(0, s.best, kept);
+}
 
 /** Did this match beat the player's record? A first win beats nothing, so it does not count. */
 export const isNewBest = (before: Streak, after: Streak) => before.best > 0 && after.best > before.best;

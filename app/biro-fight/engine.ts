@@ -2,7 +2,7 @@
 // Rules and tuning live in logic.ts. Loaded lazily so the page paints first.
 import Matter from 'matter-js';
 import { drawPen, rr } from './draw';
-import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, STREAK_KEY, WIN, clamp, flick, friction, isNewBest, nextStreak, offTable, powerFor, parseStreak, roundWinner, settleStreak, slow, spec, streakLine } from './logic';
+import { H, HOW_TO, MAX_PULL, SURFACES, T, TYPES, W, STREAK_KEY, WIN, clamp, flick, friction, isNewBest, matchId, nextStreak, offTable, openMatch, powerFor, parseStreak, roundWinner, settleStreak, slow, spec, streakLine } from './logic';
 import type { Streak } from './logic';
 import type { Choice, Mode, Overlay, PenSpec, PenTypeId, SurfaceId, Ui } from './logic';
 
@@ -135,49 +135,39 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     }
   }
 
-  // While a match is open this tab holds a lock, so another tab can tell a match in play from one that was left.
-  const LOCK = 'biro-fight-match';
+  // Every match against the computer has its own id and, while it is being played, its own lock named after it.
+  // The saved streak lists the matches in play; one whose lock nobody holds was left (a closed or reloaded tab).
+  // No tab ever waits for another, so two tabs can each play a match and each result counts when it happens.
+  const LOCK = 'biro-fight-match:';
+  let match: string | null = null; // this tab's match, from the player's first flick until it ends or is left
   let release: (() => void) | null = null;
-  let mine = false; // this tab has a match against the computer in play
-  let owner = false; // ...and holds the lock, so the open streak is this tab's to end
-  /** Start this tab's match: mark the saved streak open and hold the lock until the match ends or is left. */
   function hold() {
-    if (mine) return;
-    mine = true;
-    let wasOpen = false;
-    // Saved at once, so closing or reloading the tab straight after the first flick still counts as leaving.
-    streak((st) => ((wasOpen = st.open === true), { ...st, open: true }));
-    if (!navigator.locks) {
-      owner = true;
-      return;
-    }
-    let free!: () => void;
-    const done = new Promise<void>((r) => (free = r));
-    release = free;
-    const current = () => release === free; // false once this match has ended or been left
-    const lose = () => streak((st) => ({ ...nextStreak(st, false), ...(mine && { open: true }) }));
-    navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => {
-      // Another tab is mid-match: its streak is not ours to end. Queue behind it.
-      if (!lock)
-        return navigator.locks.request(LOCK, () => {
-          if (!current()) return;
-          // That tab has let go. Still marked open: it walked away, a loss. Either way this match is the open one now.
-          streak((st) => ({ ...(st.open ? nextStreak(st, false) : st), open: true }));
-          owner = true;
-          return done;
-        });
-      // Nobody holds the lock. Left before it answered: leaving is a loss. Otherwise a streak that was already
-      // marked open is a match another tab walked away from after this page loaded: a loss before this one starts.
-      if (!current()) return void lose();
-      if (wasOpen) lose();
-      owner = true;
-      return done;
-    });
+    if (match) return;
+    const id = (match = matchId(Date.now(), Math.random().toString(36).slice(2, 8)));
+    // only once the lock is held, so no other tab can ever see this match listed without its lock
+    const begin = () => void (match === id && streak((st) => openMatch(st, id)));
+    if (!navigator.locks) return begin();
+    const done = new Promise<void>((r) => (release = r));
+    navigator.locks.request(LOCK + id, () => (begin(), done));
   }
   function letGo() {
-    mine = owner = false;
+    match = null;
     release?.();
     release = null;
+  }
+  /** Count every match that was left as a loss. Matches some tab is still playing are untouched. */
+  async function settleLeft(): Promise<Streak | null> {
+    const asOf = Date.now();
+    let playing: string[] = [];
+    try {
+      // shortcut: a browser without Web Locks cannot tell a match in play from one that was left, so there every
+      // other tab's match counts as left. Upgrade only if such a browser turns up among players.
+      if (navigator.locks) playing = ((await navigator.locks.query()).held ?? []).flatMap((l) => (l.name?.startsWith(LOCK) ? [l.name.slice(LOCK.length)] : []));
+    } catch (err) {
+      console.warn('biro-fight: could not see which matches are in play, so none is counted as left', err);
+      return streak((st) => st);
+    }
+    return streak((st) => settleStreak(st, match ? [...playing, match] : playing, asOf));
   }
 
   function shoot(i: number, s: number, dx: number, dy: number, power: number) {
@@ -187,6 +177,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     Body.setAngularVelocity(p.body, f.spin);
     if (mode === 'cpu' && i === 0) {
       hold();
+      void settleLeft(); // a match left in another tab is a loss now, before this match's result, not after it
     }
     shooter = i;
     phase = 'moving';
@@ -313,7 +304,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       text = `Final score ${scores[0]}–${scores[1]}.`;
       if (mode === 'cpu') {
         let before: Streak = { now: 0, best: 0 };
-        const st = streak((was) => nextStreak((before = was), winner === 0));
+        const id = match ?? undefined;
+        const st = streak((was) => nextStreak((before = was), winner === 0, id));
         letGo();
         const line = st ? streakLine(st) : '';
         if (st && line) text += ` ${line}${isNewBest(before, st) ? ' New best!' : ''}`;
@@ -536,22 +528,21 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   pens = [makePen(0, T.x + T.w * 0.22, H / 2, -Math.PI / 2 - 0.2), makePen(1, T.x + T.w * 0.78, H / 2 + 10, Math.PI / 2 + 0.25)];
   Composite.add(engine.world, pens.map((p) => p.body));
   choices = [{ type: 'hexy', cap: true }, { type: 'hexy', cap: true }];
-  // A match left open by a reload or a closed tab counts as a loss. Waiting for the lock means a match
-  // still being played in another tab is left alone until it ends.
+  // A match left open by a reload or a closed tab counts as a loss. A match still being played in another
+  // tab holds its lock, so it is left alone.
   // Once that is settled, the start card shows the streak, if the card is still up.
   // The streak is earned against the computer, so the card only shows it in that mode.
   let introLine = '';
   const introCard = (): Overlay => ({ kind: 'card', title: 'Ready to fight?', text: mode === 'cpu' && introLine ? `${HOW_TO} ${introLine}` : HOW_TO, button: 'Start' });
-  function greet() {
+  async function greet() {
+    const st = await settleLeft();
     if (dead) return;
-    const st = streak(settleStreak);
     introLine = st ? streakLine(st) : '';
     if (phase !== 'intro') return;
     overlay = introCard();
     emit();
   }
-  if (navigator.locks) navigator.locks.request(LOCK, greet);
-  else greet();
+  void greet();
   ui();
   raf = requestAnimationFrame(frame);
 
@@ -576,7 +567,8 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       }
     },
     setMode(m: Mode) {
-      if (owner) streak(settleStreak); // switching away mid-match is leaving it; a match another tab holds is not ours to end
+      const id = match;
+      if (id) streak((st) => nextStreak(st, false, id)); // switching away mid-match is leaving it: a loss, at once
       letGo();
       mode = m;
       scores = [0, 0];
