@@ -131,6 +131,8 @@ export const STREAK_RULE = 'Against the computer, wins in a row build your strea
 // The two places a player reads the match length. Built from WIN so they cannot drift from the rule.
 export const WIN_RULE = `First to ${WIN} rounds wins.`;
 export const WIN_LABEL = `first to ${WIN}`;
+// What search results and link previews say about the game. It ends with the match length, so it lives here too.
+export const DESCRIPTION = `The classroom pen-flicking game. Drag back, let go, and knock the other biro off the desk. First to ${WIN}.`;
 
 export const INITIAL_UI: Ui = {
   mode: 'cpu',

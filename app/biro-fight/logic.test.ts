@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_SPEED, SURFACES, T, WIN, WIN_LABEL, WIN_RULE, flick, friction, isNewBest, offTable, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec, streakBrag, streakLine } from './logic';
+import { DESCRIPTION, MAX_SPEED, SURFACES, T, WIN, WIN_LABEL, WIN_RULE, flick, friction, isNewBest, offTable, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec, streakBrag, streakLine } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -127,4 +127,9 @@ test('the texts that tell the player the match length say the number in WIN', ()
   expect(WIN_LABEL.match(/\d+/g)).toEqual([String(WIN)]);
   expect(WIN_RULE.replace(/\d+/, 'N')).toBe('First to N rounds wins.');
   expect(WIN_LABEL.replace(/\d+/, 'N')).toBe('first to N');
+});
+
+test('the page description says the match length from WIN too', () => {
+  expect(DESCRIPTION.match(/\d+/g)).toEqual([String(WIN)]);
+  expect(DESCRIPTION.replace(/\d+/, 'N')).toBe('The classroom pen-flicking game. Drag back, let go, and knock the other biro off the desk. First to N.');
 });
