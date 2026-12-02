@@ -35,6 +35,9 @@ const keeperIn = async (ahead) => {
 };
 // a drag in desk coordinates (680x400, drawn to fit the canvas): from a cap, pulling by (dx, dy)
 async function pull(wx, wy, dx, dy) {
+  // A new status line can change the height of the canvas. Give the page two frames to lay out and the game to
+  // pick up its new size before measuring, or a press lands beside the cap on a slow machine.
+  await b.ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))))`);
   const r = await b.ev(`(() => { const r = document.querySelector('[data-game] canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
   const k = Math.min(r.w / 680, r.h / 400);
   const at = (x, y) => ({ x: r.x + (r.w - 680 * k) / 2 + x * k, y: r.y + (r.h - 400 * k) / 2 + y * k });
