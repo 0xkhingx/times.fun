@@ -1,0 +1,179 @@
+/* A sheet of exercise-book paper, folded into four. */
+.game {
+  --paper: #fbf8ef;
+  --bg: #e7ecf0;
+  --text: #1b2430;
+  --muted: #5a6573;
+  --line: #cfd8e0;
+  --card: #fbf8ef;
+  --scrim: rgba(15, 25, 40, 0.5);
+  --ink: #1f3c88;
+  --go-bg: #1f3c88;
+  --go-fg: #fbf8ef;
+  min-height: calc(100vh - var(--header-h));
+  min-height: calc(100dvh - var(--header-h) - env(safe-area-inset-top, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg);
+  color: var(--text);
+  padding-top: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  .game {
+    --paper: #1d232c;
+    --bg: #11151b;
+    --text: #eef1f4;
+    --muted: #a3aebb;
+    --line: #333d4a;
+    --card: #1d232c;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --ink: #9bb4ff;
+    --go-bg: #9bb4ff;
+    --go-fg: #11151b;
+  }
+}
+.sheet {
+  flex: 1;
+  width: calc(100% - 24px);
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 18px 18px 22px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+}
+.sheet h1 {
+  margin: 0 0 14px;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.block {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+.lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+}
+.lead b {
+  color: var(--text);
+}
+.big {
+  margin: 0;
+  font-size: clamp(1.5rem, 7vw, 2.2rem);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.crime {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.note b {
+  color: var(--text);
+}
+.note {
+  margin: 0 0 8px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.go {
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.05rem;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--go-bg);
+  color: var(--go-fg);
+  cursor: pointer;
+}
+.quiet {
+  font: inherit;
+  font-weight: 700;
+  min-height: 48px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.quiet:disabled,
+.go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.field {
+  display: grid;
+  grid-template-columns: 5.2rem 1fr;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.field input {
+  font: inherit;
+  font-size: 16px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  min-width: 0;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.95rem;
+}
+.table th,
+.table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.table thead th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+.table td:nth-child(n + 3),
+.table thead th:nth-child(n + 3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ranks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+.ranks li {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  gap: 8px;
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.ranks li span:first-child {
+  color: var(--muted);
+}
