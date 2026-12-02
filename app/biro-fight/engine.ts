@@ -140,6 +140,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   let release: (() => void) | null = null;
   let mine = false; // this tab has a match against the computer in play
   let owner = false; // ...and holds the lock, so the open streak is this tab's to end
+  let quit: (() => void) | null = null; // tells a match still waiting for the lock that it was left, not finished
   /** Start this tab's match: mark the saved streak open and hold the lock until the match ends or is left. */
   function hold() {
     if (mine) return;
@@ -155,12 +156,15 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     const done = new Promise<void>((r) => (free = r));
     release = free;
     const current = () => release === free; // false once this match has ended or been left
+    let left = false;
+    quit = () => (left = true);
     const lose = () => streak((st) => ({ ...nextStreak(st, false), ...(mine && { open: true }) }));
     navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => {
       // Another tab is mid-match: its streak is not ours to end. Queue behind it.
       if (!lock)
         return navigator.locks.request(LOCK, () => {
-          if (!current()) return;
+          // Left while waiting: that is a loss too, counted now that the other tab's match is out of the way.
+          if (!current()) return void (left && lose());
           // That tab has let go. Still marked open: it walked away, a loss. Either way this match is the open one now.
           streak((st) => ({ ...(st.open ? nextStreak(st, false) : st), open: true }));
           owner = true;
@@ -168,7 +172,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
         });
       // Nobody holds the lock. Left before it answered: leaving is a loss. Otherwise a streak that was already
       // marked open is a match another tab walked away from after this page loaded: a loss before this one starts.
-      if (!current()) return void lose();
+      if (!current()) return void (left && lose());
       if (wasOpen) lose();
       owner = true;
       return done;
@@ -176,6 +180,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
   }
   function letGo() {
     mine = owner = false;
+    quit = null;
     release?.();
     release = null;
   }
@@ -576,7 +581,9 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
       }
     },
     setMode(m: Mode) {
-      if (owner) streak(settleStreak); // switching away mid-match is leaving it; a match another tab holds is not ours to end
+      // Switching away mid-match is leaving it. Without the lock, another tab's match is still open: ours is counted when the lock comes.
+      if (owner) streak(settleStreak);
+      else quit?.();
       letGo();
       mode = m;
       scores = [0, 0];
@@ -600,6 +607,7 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     },
     destroy() {
       dead = true;
+      quit?.(); // leaving the page while waiting for the lock is leaving the match
       letGo();
       cancelAnimationFrame(raf);
       ro.disconnect();
