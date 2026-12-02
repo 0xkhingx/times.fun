@@ -25,7 +25,7 @@ $state = Join-Path $root '.factory'
 New-Item -ItemType Directory -Force (Join-Path $state 'logs') | Out-Null
 
 git pull --ff-only --quiet   # keep this script current
-git fetch origin --quiet
+git fetch origin --prune --quiet   # prune: a branch deleted on GitHub must not look pushed
 if ($LASTEXITCODE) { return }   # offline: try again next tick rather than build on an old main
 
 # Only issues you wrote: the ticket text becomes the agent's instructions, and the repo is public.

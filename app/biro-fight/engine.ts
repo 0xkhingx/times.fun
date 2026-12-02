@@ -158,7 +158,14 @@ export function createGame(canvas: HTMLCanvasElement, onUi: (u: Ui) => void) {
     const lose = () => streak((st) => ({ ...nextStreak(st, false), ...(mine && { open: true }) }));
     navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => {
       // Another tab is mid-match: its streak is not ours to end. Queue behind it.
-      if (!lock) return navigator.locks.request(LOCK, () => ((owner = current()), done));
+      if (!lock)
+        return navigator.locks.request(LOCK, () => {
+          if (!current()) return;
+          // That tab has let go. Still marked open: it walked away, a loss. Either way this match is the open one now.
+          streak((st) => ({ ...(st.open ? nextStreak(st, false) : st), open: true }));
+          owner = true;
+          return done;
+        });
       // Nobody holds the lock. Left before it answered: leaving is a loss. Otherwise a streak that was already
       // marked open is a match another tab walked away from after this page loaded: a loss before this one starts.
       if (!current()) return void lose();
