@@ -1,13 +1,16 @@
 // Headless Chrome at phone size, driven over the DevTools protocol. No dependencies: needs Node 22+ and Chrome.
 // See SKILL.md in this folder for when and how to use it.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // shortcut: Windows default path only; set CHROME_PATH on another machine.
+/** Where a failed check leaves a picture of the screen it failed on (.factory is ignored by git). */
+export const FAILED = '.factory/checks/failed.png';
+
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
 /**
@@ -15,9 +18,12 @@ const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Applic
  * The whole script is stopped after `limitMs`, so a check that hangs fails instead of running forever.
  */
 export async function open(limitMs = 240000) {
-  setTimeout(() => {
+  rmSync(FAILED, { force: true }); // a picture from an earlier run must not be read as this one's
+  let keep = async () => {}; // replaced below, once there is a tab to take a picture of
+  setTimeout(async () => {
     console.log(`TIMEOUT: the check ran past ${limitMs / 1000}s and was stopped
 NOT ALL PASSED`);
+    await keep();
     process.exit(1);
   }, limitMs).unref();
   const profile = mkdtempSync(path.join(tmpdir(), 'browser-check-'));
@@ -70,6 +76,19 @@ NOT ALL PASSED`);
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 2, mobile: true });
 
+  // A check that fails keeps its evidence here, once, so no check script has to remember to (it was forgotten three times).
+  keep = async () => {
+    try {
+      mkdirSync(path.dirname(FAILED), { recursive: true });
+      const r = await Promise.race([send('Page.captureScreenshot', { format: 'png' }), sleep(5000)]); // a hung Chrome must not stop the check from ending
+      if (!r) return console.log('No picture of the failing screen: Chrome did not answer.');
+      writeFileSync(FAILED, Buffer.from(r.result.data, 'base64'));
+      console.log(`Failing screen saved to ${FAILED}`);
+    } catch (e) {
+      console.log(`No picture of the failing screen: ${e.message}`);
+    }
+  };
+
   return {
     send,
     ev,
@@ -101,7 +120,9 @@ NOT ALL PASSED`);
     async screenshot(file) {
       writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
     },
-    close() {
+    /** Call after done(): a check that did not pass leaves a picture of its last screen at FAILED before the browser goes. */
+    async close() {
+      if (process.exitCode) await keep();
       ws.close();
       chrome.kill();
     },
