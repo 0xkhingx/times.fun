@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { DESCRIPTION, MAX_SPEED, SURFACES, T, WIN, WIN_LABEL, WIN_RULE, flick, friction, isNewBest, offTable, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec, streakBrag, streakLine } from './logic';
+import { DESCRIPTION, MAX_SPEED, SURFACES, T, WIN, WIN_LABEL, WIN_RULE, flick, friction, isNewBest, matchId, offTable, openMatch, powerFor, nextStreak, parseStreak, roundWinner, settleStreak, slow, spec, streakBrag, streakLine } from './logic';
 
 test('cover adds grip and weight; heavy pens shoot slower', () => {
   const off = spec({ type: 'hexy', cap: false });
@@ -91,17 +91,40 @@ test('share text mentions the best streak only when there is one', () => {
 });
 
 test('a match left unfinished counts as a loss; one never started does not', () => {
-  const saved = parseStreak('{"now":3,"best":5,"open":true}');
-  expect(saved.open).toBe(true);
+  const saved = openMatch({ now: 3, best: 5 }, 'a');
+  expect(saved).toEqual({ now: 3, best: 5, open: ['a'] });
   expect(settleStreak(saved)).toEqual({ now: 0, best: 5 });
   const idle = { now: 3, best: 5 };
   expect(settleStreak(idle)).toBe(idle);
   expect(parseStreak('{"now":3,"best":5,"open":"yes"}')).toEqual(idle);
+  expect(parseStreak('{"now":3,"best":5,"open":[]}')).toEqual(idle);
 });
 
-test('finishing a match closes it', () => {
-  expect(nextStreak({ now: 1, best: 1, open: true }, true)).toEqual({ now: 2, best: 2 });
-  expect(nextStreak({ now: 1, best: 1, open: true }, false)).toEqual({ now: 0, best: 1 });
+test('a match another tab is still playing is not a loss, and stays open', () => {
+  const two = openMatch(openMatch({ now: 3, best: 5 }, 'left'), 'playing');
+  expect(settleStreak(two, ['playing'])).toEqual({ now: 0, best: 5, open: ['playing'] });
+  const one = openMatch({ now: 3, best: 5 }, 'playing');
+  expect(settleStreak(one, ['playing'])).toBe(one);
+});
+
+test('a match that began after the look-up of who is playing is too new to count as left', () => {
+  const fresh = openMatch({ now: 3, best: 5 }, matchId(2000, 'x'));
+  expect(settleStreak(fresh, [], 2000)).toBe(fresh);
+  expect(settleStreak(fresh, [], 2001)).toEqual({ now: 0, best: 5 });
+});
+
+test('a streak saved by an earlier version as open is one match nobody is playing', () => {
+  const old = parseStreak('{"now":3,"best":5,"open":true}');
+  expect(old.open).toHaveLength(1);
+  expect(settleStreak(old, [], Date.now())).toEqual({ now: 0, best: 5 });
+});
+
+test("finishing a match closes it and leaves other tabs' matches open", () => {
+  const two = openMatch(openMatch({ now: 1, best: 1 }, 'mine'), 'theirs');
+  expect(nextStreak(two, true, 'mine')).toEqual({ now: 2, best: 2, open: ['theirs'] });
+  expect(nextStreak(two, false, 'mine')).toEqual({ now: 0, best: 1, open: ['theirs'] });
+  expect(nextStreak(openMatch({ now: 1, best: 1 }, 'mine'), true, 'mine')).toEqual({ now: 2, best: 2 });
+  expect(openMatch(two, 'mine').open).toEqual(['theirs', 'mine']);
 });
 
 test('a win that beats the record is a new best; anything else is not', () => {
